@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="flowCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00F5FF"/>
+      <stop offset="100%" stop-color="#0080FF"/>
+    </linearGradient>
+    <linearGradient id="flowNavy" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1B3B6F"/>
+      <stop offset="100%" stop-color="#0B1A30"/>
+    </linearGradient>
+    <filter id="c3Glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="600" fill="#070E1A"/>
+
+  <!-- Subtle wave pulse in background symbolizing hematology & flow -->
+  <path d="M 0,300 C 150,280 200,320 350,300 C 500,280 650,320 800,300" 
+        fill="none" stroke="#00F5FF" stroke-width="1" stroke-opacity="0.08"/>
+
+  <!-- EMBLEM: AERO-PULSE MONOLINE (H + 90° Rotated F) -->
+  <g transform="translate(150, 160)">
+    <!-- Base H Foundation (Deep Navy + White stadium pill rods) -->
+    <!-- Left upright of H -->
+    <rect x="40" y="30" width="32" height="240" rx="16" fill="#0E274D" stroke="#1D4C8A" stroke-width="2"/>
+    <rect x="44" y="34" width="24" height="110" rx="12" fill="url(#flowCyan)"/>
+
+    <!-- Right upright of H (crosses horizontal bar) -->
+    <rect x="130" y="80" width="32" height="190" rx="16" fill="#0E274D" stroke="#1D4C8A" stroke-width="2"/>
+    <!-- Medical Cap / T-Plunger on top of middle upright -->
+    <rect x="116" y="66" width="60" height="18" rx="9" fill="#FFFFFF"/>
+    
+    <!-- The 90° Rotated F (Horizontal beam projecting forward with aerodynamic defense tip) -->
+    <!-- Horizontal Crossbar / Defense Spine -->
+    <g filter="url(#c3Glow)">
+      <rect x="40" y="134" width="190" height="32" rx="16" fill="url(#flowCyan)"/>
+      <!-- Forward Arrow / Defense Needle Point -->
+      <path d="M 220,134 L 246,150 L 220,166 Z" fill="#00F5FF"/>
+      <!-- Inner high-tech flow core -->
+      <line x1="60" y1="150" x2="230" y2="150" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    </g>
+
+    <!-- Negative Space Cutout at Intersections for Crisp Modern Separation -->
+    <rect x="126" y="128" width="40" height="44" rx="6" fill="#070E1A" opacity="0.6"/>
+    <!-- Embedded Glowing Medical Cross at Central Junction -->
+    <g transform="translate(146, 150)">
+      <path d="M -3,-10 L 3,-10 L 3,-3 L 10,-3 L 10,3 L 3,3 L 3,10 L -3,10 L -3,3 L -10,3 L -10,-3 L -3,-3 Z" 
+            fill="#FFFFFF"/>
+    </g>
+
+    <!-- Fending Shield Dot / Satellite (Active immune sentinel) -->
+    <circle cx="264" cy="150" r="5" fill="#00F5FF"/>
+  </g>
+
+  <!-- BRAND TYPOGRAPHY -->
+  <g transform="translate(470, 275)">
+    <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Space Grotesk', sans-serif" 
+          font-weight="800" font-size="52" letter-spacing="-0.5">
+      <tspan fill="#FFFFFF">Hema</tspan>
+      <tspan fill="#00F5FF">Fend</tspan>
+    </text>
+
+    <text y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
+          font-weight="600" font-size="12" fill="#88A4C6" letter-spacing="4">
+      PRECISION IMMUNE VECTORS
+    </text>
+
+    <g transform="translate(0, 62)">
+      <rect x="0" y="0" width="84" height="22" rx="4" fill="#0D2545" stroke="#00F5FF" stroke-width="1" stroke-opacity="0.4"/>
+      <text x="42" y="15" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#00F5FF" text-anchor="middle" letter-spacing="1">CONCEPT 03</text>
+      
+      <rect x="94" y="0" width="130" height="22" rx="4" fill="#0A172A"/>
+      <text x="159" y="15" font-family="sans-serif" font-size="9" font-weight="600" fill="#64748B" text-anchor="middle" letter-spacing="0.5">AERO-PULSE FLOW</text>
+    </g>
+  </g>
+</svg>

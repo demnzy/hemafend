@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 360" width="100%" height="100%">
+  <defs>
+    <!-- Cyan Gradients for Light Mode -->
+    <linearGradient id="hlCyanFace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D2E0"/>
+      <stop offset="100%" stop-color="#0088CC"/>
+    </linearGradient>
+
+    <!-- Deep Navy Shield Gradients -->
+    <linearGradient id="hlShieldRightBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14345B"/>
+      <stop offset="60%" stop-color="#0E233F"/>
+      <stop offset="100%" stop-color="#061224"/>
+    </linearGradient>
+    <linearGradient id="hlShieldRightFacet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F2847"/>
+      <stop offset="100%" stop-color="#08182E"/>
+    </linearGradient>
+
+    <!-- Subtle Drop Shadow for Light Mode -->
+    <filter id="hlDropShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0A192F" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Clean Pure White Background -->
+  <rect width="1020" height="360" fill="#FFFFFF" rx="16"/>
+
+  <!-- SHIELD EMBLEM (1:1 Exact Shape) -->
+  <g transform="translate(60, 38) scale(0.68)" filter="url(#hlDropShadow)">
+
+    <!-- RIGHT SIDE: THE SURROUNDING SHIELD FRAME (Deep Navy) -->
+    <path d="M 250,42 L 396,96 C 400,98 402,102 402,106 L 402,234 C 402,284 340,358 250,442 L 250,396 C 316,328 358,266 358,230 L 358,124 L 250,84 Z" 
+          fill="url(#hlShieldRightBorder)" stroke="#0E233F" stroke-width="2" stroke-linejoin="round"/>
+
+    <!-- Inner Right Shield Facet -->
+    <path d="M 250,84 L 358,124 L 358,230 C 358,266 316,328 250,396 Z" 
+          fill="url(#hlShieldRightFacet)"/>
+
+    <!-- LEFT SIDE: THE SURROUNDING SHIELD FRAME (Cyan Bevel Rim) -->
+    <path d="M 250,42 L 102,96 C 98,98 96,102 96,106 L 96,234 C 96,284 158,358 250,442 L 250,396 C 182,328 140,266 140,230 L 140,124 L 250,84 Z" 
+          fill="#061426" stroke="#00A8CC" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Cyan Glowing Accent on the Left Outer Edge -->
+    <path d="M 96,106 L 96,234 C 96,278 152,350 250,442 L 250,428 C 160,342 108,272 108,232 L 108,110 Z" 
+          fill="url(#hlCyanFace)"/>
+
+    <!-- THE 'H' AND 'F' INTERLOCKING MONOGRAM -->
+    <!-- Left Upright of 'H' -->
+    <path d="M 132,130 C 132,126 135,122 140,122 L 168,122 C 173,122 176,126 176,130 L 176,306 C 176,310 173,314 169,315 L 143,326 C 138,328 132,324 132,319 L 132,130 Z" 
+          fill="url(#hlCyanFace)"/>
+
+    <!-- Center Vertical Stem (Shared between 'H' and 'F') -->
+    <path d="M 228,78 C 228,74 231,70 236,70 L 264,70 C 269,70 272,74 272,78 L 272,374 C 272,379 268,383 263,385 L 250,392 L 237,385 C 232,383 228,379 228,374 Z" 
+          fill="url(#hlCyanFace)"/>
+    <path d="M 250,70 L 272,78 L 272,374 L 250,392 Z" fill="#0D2C54" opacity="0.75"/>
+    <path d="M 228,78 L 250,70 L 250,392 L 228,374 Z" fill="url(#hlCyanFace)"/>
+    <line x1="250" y1="70" x2="250" y2="392" stroke="#FFFFFF" stroke-width="2" opacity="0.6"/>
+
+    <!-- Horizontal Crossbar of 'H' -->
+    <path d="M 176,212 L 228,212 L 228,246 L 176,246 Z" fill="url(#hlCyanFace)"/>
+
+    <!-- Top Arm of 'F' -->
+    <path d="M 272,130 L 350,154 C 354,155 357,159 357,163 L 357,192 C 357,196 353,199 349,198 L 272,172 Z" 
+          fill="url(#hlCyanFace)"/>
+
+    <!-- Middle Arm of 'F' -->
+    <path d="M 272,212 L 332,212 C 336,212 340,216 340,220 L 340,246 C 340,250 336,254 332,254 L 272,254 Z" 
+          fill="url(#hlCyanFace)"/>
+
+    <!-- PURE CRISP WHITE MEDICAL CROSS (+) in lower right -->
+    <g transform="translate(306, 308)">
+      <rect x="-8" y="-24" width="16" height="48" rx="3.5" fill="#FFFFFF"/>
+      <rect x="-24" y="-8" width="48" height="16" rx="3.5" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Top Center Roofline Accent Peak -->
+    <path d="M 250,42 L 250,70 L 228,78 L 102,96 L 250,42 Z" fill="#00A8CC" opacity="0.4"/>
+  </g>
+
+  <!-- BRAND TYPOGRAPHY: "HemaFend" (Light Mode: Navy + Cyan, no subtitle) -->
+  <g transform="translate(370, 204)">
+    <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Montserrat', 'Inter', sans-serif" 
+          font-weight="800" font-size="108" letter-spacing="-1.2">
+      <!-- "Hema" in Deep Navy -->
+      <tspan fill="#0A192F">Hema</tspan>
+      <!-- "Fend" in Vibrant Cyan / Cerulean -->
+      <tspan fill="#00A8CC">Fend</tspan>
+    </text>
+  </g>
+</svg>

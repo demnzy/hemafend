@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Node / Svelte
+node_modules/
+dist/
+build/
+.svelte-kit/
+.vite/
+
+# Databases & local simulator buffers
+*.db
+*.sqlite
+*.sqlite3
+simulator_buffer.json
+*.pt
+
+# Environment
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db

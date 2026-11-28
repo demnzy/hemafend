@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="cyanGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F5FF"/>
+      <stop offset="100%" stop-color="#00A3FF"/>
+    </linearGradient>
+    <linearGradient id="deepNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A192F"/>
+      <stop offset="100%" stop-color="#050C1A"/>
+    </linearGradient>
+    <linearGradient id="glowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F5FF" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#00A3FF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Filters -->
+    <filter id="subtleGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="600" fill="#060D17"/>
+  
+  <!-- Subtle background grid for scientific precision aesthetic -->
+  <g opacity="0.06" stroke="#00F5FF" stroke-width="1">
+    <path d="M 0,100 L 800,100 M 0,200 L 800,200 M 0,300 L 800,300 M 0,400 L 800,400 M 0,500 L 800,500"/>
+    <path d="M 100,0 L 100,600 M 200,0 L 200,600 M 300,0 L 300,600 M 400,0 L 400,600 M 500,0 L 500,600 M 600,0 L 600,600 M 700,0 L 700,600"/>
+  </g>
+
+  <!-- Central Glow -->
+  <circle cx="280" cy="300" r="140" fill="url(#glowGrad)" filter="url(#subtleGlow)" opacity="0.4"/>
+
+  <!-- LOGO EMBLEM (Vanguard Intersect: H + 90° Rotated F) -->
+  <g transform="translate(140, 150)" filter="url(#shadow)">
+    <!-- Base 'H' Structural Pillar: Left Leg (Deep Blue with Cyan highlight edge) -->
+    <!-- Lower Left Leg -->
+    <path d="M 40,165 L 40,290 C 40,295 44,300 50,300 L 78,300 C 84,300 88,295 88,290 L 88,165 Z" 
+          fill="#0F284E" stroke="#1E4982" stroke-width="2"/>
+    
+    <!-- Upper Left Leg (The top arm of the 90° rotated F / Left upright of H) with modern defense shield bevel -->
+    <path d="M 40,135 L 40,20 C 40,14 44,10 50,10 L 88,10 L 88,38 L 72,38 C 68,38 66,40 66,44 L 66,135 Z" 
+          fill="url(#cyanGrad1)"/>
+
+    <!-- Right Leg of H (Lower) -->
+    <path d="M 132,165 L 132,290 C 132,295 136,300 142,300 L 170,300 C 176,300 180,295 180,290 L 180,165 Z" 
+          fill="#0F284E" stroke="#1E4982" stroke-width="2"/>
+
+    <!-- Middle Upright (Middle arm of 90° rotated F) with Health-Cross Plunger/Cap -->
+    <g>
+      <!-- Vertical stem -->
+      <path d="M 142,135 L 142,66 L 170,66 L 170,135 Z" fill="#0F284E" stroke="#1E4982" stroke-width="2"/>
+      <path d="M 142,66 L 142,135 L 156,135 L 156,66 Z" fill="url(#cyanGrad1)" opacity="0.85"/>
+      <!-- Clinical Cross Cap (T-guard) -->
+      <path d="M 124,54 C 124,50 128,46 134,46 L 178,46 C 184,46 188,50 188,54 L 188,64 C 188,65 187,66 186,66 L 126,66 C 125,66 124,65 124,64 Z" 
+            fill="url(#cyanGrad1)"/>
+      <circle cx="156" cy="56" r="3.5" fill="#060D17"/>
+    </g>
+
+    <!-- The 90° Rotated F Horizontal Spine & Defense Spearhead -->
+    <!-- Left anchor connecting to left pillar -->
+    <path d="M 40,135 L 192,135 L 192,165 L 40,165 Z" fill="#0B1E38"/>
+    
+    <!-- Forward Defense Vector (Glowing Cyan horizontal bar shooting past the H uprights) -->
+    <path d="M 40,140 L 250,140 L 268,150 L 250,160 L 40,160 Z" fill="url(#cyanGrad1)"/>
+    
+    <!-- Shield Terminal on the right (fending shield chevron) -->
+    <path d="M 248,130 C 248,130 274,142 274,150 C 274,158 248,170 248,170 L 244,162 L 258,150 L 244,138 Z" 
+          fill="#FFFFFF" filter="url(#subtleGlow)"/>
+
+    <!-- Micro-interlock precision slits (white negative-space accents) -->
+    <line x1="88" y1="135" x2="88" y2="165" stroke="#060D17" stroke-width="4"/>
+    <line x1="132" y1="135" x2="132" y2="165" stroke="#060D17" stroke-width="4"/>
+    <line x1="180" y1="135" x2="180" y2="165" stroke="#060D17" stroke-width="4"/>
+    
+    <!-- Central Health Cross Highlight at the intersection -->
+    <g transform="translate(156, 150)">
+      <circle cx="0" cy="0" r="10" fill="#060D17"/>
+      <path d="M -3,-7 L 3,-7 L 3,-3 L 7,-3 L 7,3 L 3,3 L 3,7 L -3,7 L -3,3 L -7,3 L -7,-3 L -3,-3 Z" fill="#00F5FF"/>
+    </g>
+  </g>
+
+  <!-- BRAND TYPOGRAPHY -->
+  <g transform="translate(470, 275)">
+    <!-- Main Logotype: HemaFend -->
+    <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Space Grotesk', 'Montserrat', sans-serif" 
+          font-weight="800" font-size="52" letter-spacing="-0.5">
+      <tspan fill="#FFFFFF">Hema</tspan>
+      <tspan fill="#00F5FF">Fend</tspan>
+    </text>
+
+    <!-- Tagline & Category -->
+    <text y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
+          font-weight="600" font-size="12" fill="#88A4C6" letter-spacing="4">
+      IMMUNE DEFENSE &amp; HEMATOLOGY
+    </text>
+
+    <!-- Badges / Indicators -->
+    <g transform="translate(0, 62)">
+      <rect x="0" y="0" width="84" height="22" rx="4" fill="#0D2545" stroke="#00F5FF" stroke-width="1" stroke-opacity="0.4"/>
+      <text x="42" y="15" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#00F5FF" text-anchor="middle" letter-spacing="1">CONCEPT 01</text>
+      
+      <rect x="94" y="0" width="120" height="22" rx="4" fill="#0A172A"/>
+      <text x="154" y="15" font-family="sans-serif" font-size="9" font-weight="600" fill="#64748B" text-anchor="middle" letter-spacing="0.5">H + 90° F INTERSECT</text>
+    </g>
+  </g>
+</svg>
