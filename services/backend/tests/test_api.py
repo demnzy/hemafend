@@ -1,52 +1,69 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.ml.trend_model import classify_bp_aha, trend_engine
-from app.services.telecom import parse_cuff_sms_payload
+from app.ml.trend_model import PatientThresholds, evaluate_deterministic_rules, trend_engine
+from app.services.telecom import decode_binary_cuff_sms, encode_binary_cuff_sms
 
 
-def test_aha_thresholds():
-    assert classify_bp_aha(115, 75) == ("NORMAL", 1)
-    assert classify_bp_aha(125, 78) == ("ELEVATED", 2)
-    assert classify_bp_aha(134, 84) == ("STAGE_1", 2)
-    assert classify_bp_aha(152, 96) == ("STAGE_2", 3)
-    assert classify_bp_aha(185, 110) == ("CRISIS", 4)
-    assert classify_bp_aha(160, 122) == ("CRISIS", 4)
+def test_rpt_five_tier_rules():
+    th = PatientThresholds()
+    assert evaluate_deterministic_rules(118, 76, 72, [], "VALID", th)[0] == "NORMAL"
+    assert evaluate_deterministic_rules(84, 55, 68, [], "VALID", th)[0] == "LOW_BP"
+    assert evaluate_deterministic_rules(142, 88, 76, [], "VALID", th)[0] == "ADVISORY"
+    assert evaluate_deterministic_rules(164, 102, 84, [], "VALID", th)[0] == "URGENT"
+    assert evaluate_deterministic_rules(185, 110, 96, [], "VALID", th)[0] == "EMERGENCY"
+    # Symptom override: elevated BP + chest pain -> EMERGENCY
+    assert evaluate_deterministic_rules(145, 92, 88, ["chest_pain"], "VALID", th)[0] == "EMERGENCY"
+    # Quality flag
+    assert evaluate_deterministic_rules(180, 120, 80, [], "MOTION_ARTIFACT", th)[1] == "BAD_FIT"
 
 
-def test_sms_parser():
-    parsed = parse_cuff_sms_payload("HF|PT-001|192|124|108|4|CELL-402A")
-    assert parsed.patient_id == "PT-001"
-    assert parsed.systolic == 192
-    assert parsed.diastolic == 124
-    assert parsed.heart_rate == 108
-    assert parsed.beep_code == 4
-    assert parsed.cell_tower == "CELL-402A"
+def test_binary_hmac_sms_roundtrip():
+    secret = "secret-hf-0001-minna"
+    b64 = encode_binary_cuff_sms("HF-0001", secret, counter=11, timestamp=1790000000, systolic=190, diastolic=122, heart_rate=104, symptoms_flag=True)
+    parsed = decode_binary_cuff_sms(b64, lambda dev: secret if dev == "HF-0001" else None)
+    assert parsed.device_id == "HF-0001"
+    assert parsed.counter == 11
+    assert parsed.systolic == 190
+    assert parsed.diastolic == 122
+    assert parsed.symptoms_flag is True
+    assert parsed.hmac_verified is True
 
 
-def test_pytorch_trend_prediction():
-    window = [(120, 78, 70), (126, 80, 72), (132, 84, 75), (140, 88, 78)]
-    label, conf = trend_engine.predict(window)
-    assert isinstance(label, str)
-    assert 0.0 <= conf <= 1.0
+def test_active_hybrid_pytorch_evaluation():
+    window = [(120, 78, 70), (128, 82, 74), (136, 86, 78), (144, 88, 82)]
+    ev = trend_engine.evaluate(window)
+    assert ev.tier in ("ADVISORY", "URGENT", "EMERGENCY")
+    assert ev.rule_version == "RPT-RULES-v1.0"
 
 
-def test_sms_listening_line_escalation():
+def test_sms_escalation_replay_and_lifecycle():
     with TestClient(app) as client:
-        resp = client.post(
-            "/api/v1/sms/inbound",
-            json={"from_number": "+234-803-555-0142", "body": "HF|PT-001|192|124|108|4|CELL-402A"},
+        # Encode a valid HMAC SMS packet
+        enc = client.post(
+            "/api/v1/sms/encode-sim",
+            json={"device_id": "HF-0001", "systolic": 192, "diastolic": 124, "heart_rate": 108, "symptoms_flag": True},
         )
+        assert enc.status_code == 200
+        b64 = enc.json()["payload_b64"]
+
+        # Send to listening line
+        resp = client.post("/api/v1/sms/inbound", json={"from_number": "+234-803-555-0142", "body": b64})
         assert resp.status_code == 200
         data = resp.json()
-        assert data["status"] == "PROCESSED_SMS"
-        assert data["result"]["reading"]["stage"] == "CRISIS"
-        assert data["result"]["alert"] is not None
+        assert data["hmac_verified"] is True
+        assert data["result"]["reading"]["tier"] == "EMERGENCY"
+        alert_id = data["result"]["alert"]["id"]
 
-        alerts = client.get("/api/v1/alerts").json()
-        assert len(alerts) >= 1
-        logs = client.get("/api/v1/telecom/logs").json()
-        directions = {l["direction"] for l in logs}
-        assert "INBOUND_SMS" in directions
-        assert "OUTBOUND_SMS" in directions
-        assert "OUTBOUND_VOICE_CALL" in directions
+        # Replay of the exact same SMS counter must be rejected (409)
+        replay = client.post("/api/v1/sms/inbound", json={"from_number": "+234-803-555-0142", "body": b64})
+        assert replay.status_code == 409
+
+        # Timeout escalation + Resolve with outcome code
+        esc = client.post(f"/api/v1/alerts/{alert_id}/escalate-timeout")
+        assert esc.status_code == 200
+        res = client.post(
+            f"/api/v1/alerts/{alert_id}/resolve",
+            json={"resolved_by": "Dr. Kofi Mensah", "role": "CLINICIAN", "outcome_code": "referred", "note": "Referred to General Hospital Minna"},
+        )
+        assert res.status_code == 200
