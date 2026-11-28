@@ -83,10 +83,10 @@
 
     <div class="controls">
       <span class="ws-pill" class:online={wsConnected}>
-        {wsConnected ? '● Live Telemetry' : '○ Offline'}
+        {wsConnected ? 'Live Telemetry' : 'Offline'}
       </span>
-      <button class="crisis-btn" onclick={simulateEmergencySms}>⚡ Test Cuff Emergency SMS</button>
-      <button class="btn" onclick={refreshAll}>↻ Refresh</button>
+      <button class="crisis-btn" onclick={simulateEmergencySms}>Trigger Emergency SMS</button>
+      <button class="btn" onclick={refreshAll}>Refresh</button>
     </div>
   </header>
 
@@ -117,7 +117,7 @@
               {#if !a.acknowledged}
                 <button class="ack-btn" onclick={() => ackAlert(a.id)}>Acknowledge</button>
               {:else}
-                <span class="acked-tag">✓ Ack by {a.acknowledged_by}</span>
+                <span class="acked-tag">Acknowledged by {a.acknowledged_by}</span>
               {/if}
             </div>
           </div>

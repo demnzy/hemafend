@@ -70,7 +70,7 @@
         <p class="sub">Patient Companion • {patientId}</p>
       </div>
     </div>
-    <button class="refresh-btn" onclick={fetchPatientData}>↻ Sync</button>
+    <button class="refresh-btn" onclick={fetchPatientData}>Sync</button>
   </header>
 
   {#if error}
@@ -108,7 +108,7 @@
       <div class="hr-row">Heart Rate: <strong>{latest.heart_rate} bpm</strong> • PyTorch Trend: <strong>{latest.trend_label}</strong></div>
 
       <div class="tip-box">
-        <div class="tip-title">Edge-SLM Guidance</div>
+        <div class="tip-title">Care Guidance</div>
         <p>{latest.tip}</p>
       </div>
     </section>
@@ -117,14 +117,14 @@
   {/if}
 
   <section class="card ble-sim">
-    <div class="section-title">Cuff BLE / Power Sync Simulator</div>
+    <div class="section-title">Manual BLE Sync</div>
     <div class="status-line">{syncStatus}</div>
     <div class="inputs">
       <label>SYS <input type="number" bind:value={simSys} /></label>
       <label>DIA <input type="number" bind:value={simDia} /></label>
       <label>HR <input type="number" bind:value={simHr} /></label>
     </div>
-    <button class="primary-btn" onclick={simulateBleSync}>Simulate BLE Sync Reading</button>
+    <button class="primary-btn" onclick={simulateBleSync}>Sync Reading via BLE</button>
   </section>
 
   <section class="card history">
