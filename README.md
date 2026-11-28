@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/brand/hemafend_lockup_horizontal_dark.svg" alt="HemaFend" width="420" />
+  <img src="assets/brand/hemafend-lockup-tagline-light.png" alt="HemaFend — defending your flow, one beat at a time" width="460" />
 </p>
 
 # HemaFend
@@ -43,7 +43,7 @@ hemafend/
 ├── simulator/
 │   └── wearable/             # Python cuff simulator with audio beep codes and flash buffer
 ├── assets/
-│   └── brand/                # Vector SVG logos, app icon, and favicon
+│   └── brand/                # HemaFend PNG brand assets and lockups
 ├── .env.example
 └── README.md
 ```

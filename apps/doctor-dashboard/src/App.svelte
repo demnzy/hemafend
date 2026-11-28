@@ -74,7 +74,7 @@
 <div class="dashboard">
   <header class="topbar">
     <div class="brand">
-      <img src="/emblem.svg" alt="HemaFend" class="logo" />
+      <img src="/emblem.png" alt="HemaFend" class="logo" />
       <div>
         <h1>Hema<span>Fend</span></h1>
         <p>Clinical Triage &amp; SMS Listening Line Console</p>
