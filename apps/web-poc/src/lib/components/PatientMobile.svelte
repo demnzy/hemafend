@@ -265,8 +265,9 @@
   /* ========================================== */
   .samsung-chassis {
     width: 264px;
+    max-width: 100%;
     background: linear-gradient(135deg, #3f4756 0%, #1c222d 50%, #2c3340 100%);
-    border-radius: 14px; /* Characteristic boxy Galaxy S Ultra corners */
+    border-radius: 14px;
     padding: 5px;
     box-shadow: 0 16px 32px rgba(15, 23, 42, 0.22), inset 0 0 0 1px #64748b;
     position: relative;
@@ -377,6 +378,7 @@
   /* ========================================== */
   .nokia-body {
     width: 222px;
+    max-width: 100%;
     background: linear-gradient(180deg, #1d2d44 0%, #152236 100%);
     border-radius: 26px 26px 34px 34px;
     padding: 12px 12px 16px;

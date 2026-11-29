@@ -332,6 +332,11 @@
   .workspace {
     max-width: 1400px;
     margin: 0 auto;
-    padding: 14px 20px;
+    padding: 14px 20px 24px;
+  }
+  @media (max-width: 768px) {
+    .workspace {
+      padding: 12px 14px 24px;
+    }
   }
 </style>
