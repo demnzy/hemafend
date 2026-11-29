@@ -28,6 +28,7 @@
   let beepCaption = $state('');
 
   let activeRoute = $state('BLE_PHONE');
+  let phoneMode = $state('android'); // auto-switches to 'basic' on offline/SMS scenarios
   let stepReached = $state(0);
   let patientOutcome = $state('Everything looks fine. Saved to your history.');
   let doctorOutcome = $state('No urgent action needed.');
@@ -144,6 +145,8 @@
     setTimeout(() => { beeping = false; }, 1500);
 
     activeRoute = outcome.route;
+    // Automatically switch phone view to Basic SMS when phone/internet is unavailable
+    phoneMode = outcome.route === 'GSM_SMS' || outcome.route === 'LOCAL_ALARM' ? 'basic' : 'android';
     stepReached = 2;
     await new Promise((r) => setTimeout(r, 320));
     stepReached = 3;
@@ -298,6 +301,8 @@
     <!-- COLUMN 3: LIVE PATIENT PHONE (SIDE BY SIDE) -->
     <div class="col-phone">
       <PatientMobile
+        bind:phoneMode
+        {activeRoute}
         {patientDetail}
         {latestReading}
         {latestAlert}
