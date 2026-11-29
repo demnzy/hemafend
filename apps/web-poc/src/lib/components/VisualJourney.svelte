@@ -23,9 +23,9 @@
 
   let activeRoute = $state('BLE_PHONE');
   let stepReached = $state(0);
-  let patientOutcome = $state('All clear — reading saved to your history.');
+  let patientOutcome = $state('Everything looks fine. The reading is saved in your history.');
   let doctorOutcome = $state('No urgent action needed.');
-  let hospitalOutcome = $state('Standby.');
+  let hospitalOutcome = $state('Nothing sent.');
   let showCustom = $state(false);
 
   let customSys = $state(150);
@@ -79,7 +79,7 @@
       wifi: false,
       gsm: true,
       beep: 'EMERGENCY',
-      caption: 'SOS beep + vibration · Red LED · Sent via SMS',
+      caption: 'SOS beep and vibration, red light, sent by SMS',
     },
     {
       id: 'blackout',
@@ -155,8 +155,8 @@
 <div class="journey">
   <div class="hero-bar">
     <div>
-      <h2>How HemaFend Works</h2>
-      <p>Pick a real-life scenario below to watch the cuff measure, alert the patient, and reach care—even without internet.</p>
+      <h2>How HemaFend works</h2>
+      <p>Pick a situation below to see the cuff take a reading, warn the patient, and get help without needing constant internet.</p>
     </div>
     <label class="mute-btn">
       <input type="checkbox" bind:checked={muted} />
