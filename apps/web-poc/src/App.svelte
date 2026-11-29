@@ -2,11 +2,9 @@
   import { onMount } from 'svelte';
   import TopNav from './lib/components/TopNav.svelte';
   import VisualJourney from './lib/components/VisualJourney.svelte';
-  import PatientMobile from './lib/components/PatientMobile.svelte';
 
   const API_URL = import.meta.env.VITE_API_URL || '';
 
-  let activeTab = $state('demo'); // demo | patient
   let selectedPatientId = $state('PT-001');
   let muted = $state(false);
 
@@ -43,7 +41,7 @@
         heart_rate: 76,
         tier: 'ADVISORY',
         is_delayed: false,
-        advice: 'Your blood pressure is slightly high. Sit quietly for 10 minutes with your feet flat, then check it again.',
+        advice: 'Your blood pressure is slightly high. Rest quietly for 10 minutes, then check again.',
         recorded_at: new Date(Date.now() - 3600000).toISOString(),
       },
       {
@@ -63,21 +61,13 @@
         heart_rate: 70,
         tier: 'NORMAL',
         is_delayed: false,
-        advice: 'Matsin jinin ku yana cikin kyakkyawan yanayi. Ku ci gaba da bin shawarar likita.',
+        advice: 'Matsin jinin ku yana cikin kyakkyawan yanayi.',
         recorded_at: new Date(Date.now() - 7200000).toISOString(),
       },
     ],
   });
 
   let alerts = $state([]);
-  let facilities = $state([
-    {
-      name: 'General Hospital Minna',
-      address: 'Hospital Road, Minna, Niger State',
-      hours: 'Open 24/7 for emergencies',
-      phone: '+234-800-555-0911',
-    },
-  ]);
   let telecomLogs = $state([]);
 
   let selectedPatient = $derived(patients.find((p) => p.id === selectedPatientId) || patients[0]);
@@ -93,11 +83,10 @@
   async function refreshAll() {
     if (!API_URL) return;
     try {
-      const [pRes, dRes, aRes, fRes, tRes] = await Promise.all([
+      const [pRes, dRes, aRes, tRes] = await Promise.all([
         fetch(`${API_URL}/api/v1/patients`),
         fetch(`${API_URL}/api/v1/patients/${selectedPatientId}`),
         fetch(`${API_URL}/api/v1/alerts`),
-        fetch(`${API_URL}/api/v1/facilities`),
         fetch(`${API_URL}/api/v1/telecom/logs`),
       ]);
       if (!pRes.ok) return;
@@ -105,10 +94,9 @@
       const detail = await dRes.json();
       readingsByPatient = { ...readingsByPatient, [selectedPatientId]: detail.readings };
       alerts = await aRes.json();
-      facilities = await fRes.json();
       telecomLogs = await tRes.json();
     } catch {
-      // Keep standalone demo state
+      // Standalone mode
     }
   }
 
@@ -171,7 +159,7 @@
           }
         }
       } catch {
-        // Fall through to standalone simulation
+        // Standalone fallback
       }
     }
 
@@ -225,8 +213,8 @@
       return {
         tier,
         route,
-        patientMsg: 'The cuff sounded 5 urgent beeps because nothing could be sent. Go to the nearest clinic. Your reading is saved in the cuff.',
-        doctorMsg: 'Will get the delayed reading as soon as the cuff finds signal again.',
+        patientMsg: 'The cuff sounded 5 urgent beeps because nothing could be sent. Go to the nearest clinic. Reading saved in cuff.',
+        doctorMsg: 'Will get the delayed reading once the cuff finds signal again.',
         hospitalMsg: 'Nothing sent yet.',
       };
     }
@@ -236,7 +224,7 @@
         route,
         patientMsg: advice || 'Your BP is dangerously high. Sit or lie down right away. Your doctor and nearby hospital have been alerted.',
         doctorMsg: 'Gets an urgent text message with your BP, symptoms, and phone number.',
-        hospitalMsg: 'Gets an automated phone call so the triage desk knows you may be coming in.',
+        hospitalMsg: 'Gets an automated phone call so the triage desk can prepare.',
       };
     }
     if (tier === 'URGENT') {
@@ -244,7 +232,7 @@
         tier,
         route,
         patientMsg: advice || 'Your reading is high or climbing. Rest quietly for 10 minutes and let us know if you feel OK.',
-        doctorMsg: 'Sees the alert and your recent trend so they can follow up.',
+        doctorMsg: 'Sees the alert and your recent trend for follow-up.',
         hospitalMsg: 'Only called if your doctor does not reply within 1 minute.',
       };
     }
@@ -276,35 +264,29 @@
 </script>
 
 <TopNav
-  bind:activeTab
   bind:selectedPatientId
   {patients}
+  bind:muted
   onPatientChange={refreshAll}
 />
 
 <main class="workspace">
-  {#if activeTab === 'demo'}
-    <VisualJourney
-      {selectedPatient}
-      onRunScenario={runScenario}
-      bind:muted
-    />
-  {:else}
-    <PatientMobile
-      {patientDetail}
-      {latestReading}
-      latestAlert={latestAlertForPatient}
-      {facilities}
-      {telecomLogs}
-      onPatientPrompt={sendPatientPrompt}
-    />
-  {/if}
+  <VisualJourney
+    {selectedPatient}
+    {patientDetail}
+    {latestReading}
+    latestAlert={latestAlertForPatient}
+    {telecomLogs}
+    onRunScenario={runScenario}
+    onPatientPrompt={sendPatientPrompt}
+    {muted}
+  />
 </main>
 
 <style>
   .workspace {
-    max-width: 1200px;
+    max-width: 1400px;
     margin: 0 auto;
-    padding: 24px;
+    padding: 14px 20px;
   }
 </style>

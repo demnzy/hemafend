@@ -1,20 +1,31 @@
 <script>
-  import BpTrendChart from './BpTrendChart.svelte';
-
   let {
     patientDetail = null,
     latestReading = null,
     latestAlert = null,
-    facilities = [],
     telecomLogs = [],
     onPatientPrompt,
   } = $props();
 
+  let phoneMode = $state('android'); // android | basic
+
   let patientSms = $derived(
     telecomLogs
       .filter((l) => l.direction === 'OUTBOUND_SMS' && l.to_number === patientDetail?.patient?.phone)
-      .slice(0, 4)
+      .slice(0, 3)
   );
+
+  let sparkPoints = $derived.by(() => {
+    const list = [...(patientDetail?.readings || [])].slice(0, 8).reverse();
+    if (list.length < 2) return '';
+    return list
+      .map((r, i) => {
+        const x = 6 + (i / (list.length - 1)) * 208;
+        const y = 44 - ((Math.max(70, Math.min(210, r.systolic)) - 70) / 140) * 38;
+        return `${x},${y}`;
+      })
+      .join(' ');
+  });
 
   function tierClass(tier) {
     if (tier === 'EMERGENCY') return 'emergency';
@@ -25,148 +36,116 @@
 
   function notifTitle(reading) {
     if (!reading) return 'HemaFend is watching';
-    if (reading.tier === 'EMERGENCY') return 'Emergency BP alert. Doctor and hospital notified.';
+    if (reading.tier === 'EMERGENCY') return 'Emergency BP. Doctor & hospital alerted.';
     if (reading.tier === 'URGENT') return 'High BP reading. Please check in.';
     if (reading.tier === 'LOW_BP') return 'Low blood pressure';
     if (reading.tier === 'ADVISORY') return 'Slightly high reading';
-    return 'Check complete. Everything looks normal.';
+    return 'Check complete. Normal.';
   }
 </script>
 
-<div class="patient-grid">
-  <!-- LEFT: REALISTIC ANDROID SMARTPHONE FRAME -->
-  <div class="phone-device-wrap">
-    <div class="device-label">Android App</div>
+<div class="device-col">
+  <div class="col-header">
+    <span class="col-title">Patient Phone</span>
+    <div class="mode-switch">
+      <button class:active={phoneMode === 'android'} onclick={() => (phoneMode = 'android')}>
+        Android
+      </button>
+      <button class:active={phoneMode === 'basic'} onclick={() => (phoneMode = 'basic')}>
+        Basic SMS
+      </button>
+    </div>
+  </div>
 
+  {#if phoneMode === 'android'}
     <div class="android-chassis">
-      <!-- Side hardware buttons -->
-      <span class="side-btn vol-up"></span>
-      <span class="side-btn vol-dn"></span>
-      <span class="side-btn power"></span>
+      <span class="side-btn vol"></span>
+      <span class="side-btn pwr"></span>
 
       <div class="android-screen">
-        <!-- Phone Status Bar + Camera Punch-Hole -->
         <div class="status-bar">
           <span class="tabular">14:22</span>
-          <span class="camera-hole"></span>
-          <span class="sys-icons mono">LTE · 84%</span>
+          <span class="cam"></span>
+          <span class="mono">LTE 84%</span>
         </div>
 
-        <!-- Android Heads-Up Push Notification -->
+        <!-- Push Notification Banner -->
         <div class="push-notif {tierClass(latestReading?.tier || 'NORMAL')}">
-          <div class="notif-head">
-            <img src="/emblem.png" alt="" class="notif-icon" />
-            <span class="notif-app">HemaFend</span>
-            <span class="notif-time">now</span>
+          <div class="n-head">
+            <img src="/emblem.png" alt="" class="n-icon" />
+            <span>HemaFend</span>
+            <span class="n-time">now</span>
           </div>
-          <div class="notif-title">{notifTitle(latestReading)}</div>
-          <div class="notif-body">
-            {#if latestReading}
-              {latestReading.systolic}/{latestReading.diastolic} mmHg. {latestReading.advice}
-            {:else}
-              Monitoring is active. Next scheduled check is at 18:00.
-            {/if}
-          </div>
+          <div class="n-title">{notifTitle(latestReading)}</div>
           {#if latestAlert}
-            <div class="notif-actions">
+            <div class="n-actions">
               <button onclick={() => onPatientPrompt(latestAlert.id, 'IM_OK')}>I'm OK</button>
               <button class="help" onclick={() => onPatientPrompt(latestAlert.id, 'NEED_HELP')}>I need help</button>
             </div>
           {/if}
         </div>
 
-        <!-- App Body -->
-        <div class="app-body">
-          <div class="app-header">
-            <img src="/emblem.png" alt="HemaFend" class="emblem" />
+        <div class="app-content">
+          <div class="app-user">
+            <img src="/emblem.png" alt="HemaFend" class="app-logo" />
             <div>
-              <div class="p-name">{patientDetail?.patient?.name || 'Amara Okafor'}</div>
-              <div class="p-meta">
-                {patientDetail?.patient?.region || 'Minna, Chanchaga'} · {(patientDetail?.patient?.preferred_language || 'en').toUpperCase()}
-              </div>
+              <div class="u-name">{patientDetail?.patient?.name || 'Amara Okafor'}</div>
+              <div class="u-loc">{patientDetail?.patient?.region || 'Minna, Chanchaga'}</div>
             </div>
           </div>
 
           {#if latestReading}
-            <div class="status-card">
-              <div class="card-top">
-                <span class="tier-badge {tierClass(latestReading.tier)}">{latestReading.tier}</span>
+            <div class="bp-card">
+              <div class="bp-top">
+                <span class="badge {tierClass(latestReading.tier)}">{latestReading.tier}</span>
                 {#if latestReading.is_delayed}
-                  <span class="delayed-tag">DELAYED</span>
+                  <span class="delay-badge">DELAYED</span>
                 {/if}
               </div>
-
-              <div class="bp-display tabular">
-                {latestReading.systolic}<span class="sep">/</span>{latestReading.diastolic}
-                <span class="unit">mmHg</span>
+              <div class="bp-num tabular">
+                {latestReading.systolic}<span>/</span>{latestReading.diastolic}
+                <small>mmHg · {latestReading.heart_rate} bpm</small>
               </div>
-              <div class="pulse-line tabular">
-                Pulse {latestReading.heart_rate} bpm · {new Date(latestReading.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </div>
-
-              <div class="advice-block">
-                <div class="advice-lbl">What to do</div>
-                <p>{latestReading.advice}</p>
-              </div>
+              <p class="advice">{latestReading.advice}</p>
             </div>
           {/if}
 
-          <div class="chart-card">
-            <div class="section-lbl">Recent readings</div>
-            <BpTrendChart
-              readings={patientDetail?.readings || []}
-              thresholds={patientDetail?.patient?.thresholds}
-            />
-          </div>
-
-          {#if facilities.length > 0}
-            <div class="facility-card">
-              <div class="section-lbl">Nearest clinic or hospital</div>
-              <strong>{facilities[0].name}</strong>
-              <div class="f-meta">{facilities[0].address} · {facilities[0].hours}</div>
-              <div class="f-meta mono">{facilities[0].phone}</div>
+          {#if sparkPoints}
+            <div class="spark-card">
+              <div class="spark-lbl">Recent BP trend</div>
+              <svg viewBox="0 0 220 50" class="spark-svg">
+                <polyline fill="none" stroke="#0a2a4d" stroke-width="2" points={sparkPoints} />
+              </svg>
             </div>
           {/if}
         </div>
 
-        <!-- Android Gesture Bar -->
-        <div class="gesture-bar"><span></span></div>
+        <div class="gesture"><span></span></div>
       </div>
     </div>
-  </div>
-
-  <!-- RIGHT: FEATURE PHONE SMS FALLBACK -->
-  <aside class="sms-column">
-    <div class="sms-intro">
-      <h2>What if the patient has no smartphone?</h2>
-      <p>
-        The Android app is optional. If a patient uses a basic button phone, HemaFend sends the alert and plain instructions by text message.
-      </p>
-    </div>
-
+  {:else}
     <div class="feature-phone">
       <div class="fp-speaker"></div>
       <div class="fp-screen">
         <div class="fp-bar">
-          <span>GSM · {patientDetail?.patient?.phone || '+234-803-555-0142'}</span>
-          <span>INBOX</span>
+          <span>GSM · {patientDetail?.patient?.phone || '+234-803...'}</span>
+          <span>SMS</span>
         </div>
         {#if patientSms.length === 0}
-          <div class="sms-bubble">
-            <div class="sms-meta">HemaFend · Sample SMS</div>
-            <div>HemaFend: High BP 164/102 at 14:15. Sit and rest quietly. Dr. Kofi Mensah has been notified. Reply 1 if OK, 2 if you need help.</div>
+          <div class="sms-msg">
+            <div class="sms-from">HemaFend · Sample</div>
+            <div>HemaFend: High BP 164/102. Sit and rest quietly. Dr. Kofi Mensah notified. Reply 1 if OK, 2 if you need help.</div>
           </div>
         {:else}
           {#each patientSms as sms}
-            <div class="sms-bubble">
-              <div class="sms-meta">HemaFend · {new Date(sms.created_at).toLocaleTimeString()}</div>
+            <div class="sms-msg">
+              <div class="sms-from">HemaFend · {new Date(sms.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
               <div>{sms.payload}</div>
             </div>
           {/each}
         {/if}
       </div>
 
-      <!-- Physical Keypad Silhouette -->
       <div class="fp-keypad" aria-hidden="true">
         <div class="fp-dpad"></div>
         <div class="fp-keys">
@@ -177,180 +156,176 @@
         </div>
       </div>
     </div>
-
-    <div class="note-box">
-      <strong>Keep in mind:</strong> HemaFend is for people who already have a hypertension diagnosis. It tracks readings and alerts their doctor, but it does not replace emergency services.
-    </div>
-  </aside>
+  {/if}
 </div>
 
 <style>
-  .patient-grid {
-    display: grid;
-    grid-template-columns: 380px 1fr;
-    gap: 32px;
-    align-items: start;
+  .device-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
   }
-  @media (max-width: 900px) { .patient-grid { grid-template-columns: 1fr; } }
+  .col-header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .col-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+  .mode-switch {
+    display: inline-flex;
+    background: var(--bg-muted);
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-hairline);
+  }
+  .mode-switch button {
+    background: transparent;
+    border: none;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .mode-switch button.active {
+    background: var(--bg-surface);
+    color: var(--brand-navy);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
+  }
 
-  .phone-device-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .device-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-
-  /* Realistic Android Smartphone Frame */
+  /* Compact Android Frame (fits cleanly in 100vh) */
   .android-chassis {
-    width: 356px;
+    width: 284px;
     background: #141923;
-    border-radius: 38px;
-    padding: 12px;
-    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.18), inset 0 0 0 2px #2c3545;
+    border-radius: 30px;
+    padding: 9px;
+    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.16), inset 0 0 0 1.5px #2c3545;
     position: relative;
   }
-  .side-btn {
-    position: absolute;
-    right: -3px;
-    width: 3px;
-    background: #2c3545;
-    border-radius: 0 2px 2px 0;
-  }
-  .side-btn.vol-up { top: 100px; height: 34px; }
-  .side-btn.vol-dn { top: 142px; height: 34px; }
-  .side-btn.power { top: 196px; height: 48px; }
+  .side-btn { position: absolute; right: -2.5px; width: 2.5px; background: #2c3545; border-radius: 0 2px 2px 0; }
+  .side-btn.vol { top: 82px; height: 36px; }
+  .side-btn.pwr { top: 130px; height: 28px; }
 
   .android-screen {
     background: #f8fafc;
-    border-radius: 28px;
+    border-radius: 22px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    min-height: 620px;
+    min-height: 446px;
   }
   .status-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 18px 6px;
-    font-size: 11px;
+    padding: 7px 14px 4px;
+    font-size: 10px;
     font-weight: 600;
-    color: var(--text-primary);
-    background: #ffffff;
+    background: #fff;
   }
-  .camera-hole {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #0f172a;
-  }
-  .sys-icons { font-size: 10px; color: var(--text-secondary); }
+  .cam { width: 8px; height: 8px; border-radius: 50%; background: #0f172a; }
 
-  /* Android Push Notification */
   .push-notif {
-    margin: 8px 10px;
-    background: #ffffff;
+    margin: 6px 8px;
+    background: #fff;
     border: 1px solid var(--border-strong);
-    border-left: 4px solid var(--status-normal);
-    border-radius: 10px;
-    padding: 10px 12px;
-    box-shadow: var(--shadow-sm);
+    border-left: 3px solid var(--status-normal);
+    border-radius: 8px;
+    padding: 8px 10px;
+    box-shadow: var(--shadow-xs);
   }
   .push-notif.advisory { border-left-color: var(--status-advisory); }
   .push-notif.urgent { border-left-color: var(--status-urgent); }
   .push-notif.emergency { border-left-color: var(--status-emergency); background: #fffafa; }
-  .notif-head { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-muted); margin-bottom: 3px; }
-  .notif-icon { width: 13px; height: 13px; object-fit: contain; }
-  .notif-app { font-weight: 600; color: var(--brand-navy); }
-  .notif-time { margin-left: auto; }
-  .notif-title { font-size: 12px; font-weight: 700; color: var(--text-primary); }
-  .notif-body { font-size: 11px; color: var(--text-secondary); margin-top: 2px; line-height: 1.35; }
-  .notif-actions { display: flex; gap: 6px; margin-top: 8px; }
-  .notif-actions button {
+  .n-head { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-muted); }
+  .n-icon { width: 12px; height: 12px; object-fit: contain; }
+  .n-time { margin-left: auto; }
+  .n-title { font-size: 11px; font-weight: 700; color: var(--text-primary); margin-top: 2px; }
+  .n-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .n-actions button {
     background: var(--bg-muted);
     border: 1px solid var(--border-strong);
     color: var(--brand-navy);
-    padding: 4px 10px;
+    padding: 3px 8px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     cursor: pointer;
   }
-  .notif-actions button.help { background: var(--status-emergency); border-color: var(--status-emergency); color: #fff; }
+  .n-actions button.help { background: var(--status-emergency); border-color: var(--status-emergency); color: #fff; }
 
-  .app-body { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
-  .app-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 4px;
-  }
-  .emblem { width: 28px; height: 28px; object-fit: contain; }
-  .p-name { font-weight: 600; font-size: 14px; color: var(--brand-navy); }
-  .p-meta { font-size: 11px; color: var(--text-muted); }
+  .app-content { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .app-user { display: flex; align-items: center; gap: 8px; }
+  .app-logo { width: 22px; height: 22px; object-fit: contain; }
+  .u-name { font-size: 12px; font-weight: 600; color: var(--brand-navy); }
+  .u-loc { font-size: 10px; color: var(--text-muted); }
 
-  .status-card, .chart-card, .facility-card {
-    background: #ffffff;
+  .bp-card, .spark-card {
+    background: #fff;
     border: 1px solid var(--border-hairline);
-    border-radius: 8px;
-    padding: 12px;
+    border-radius: 6px;
+    padding: 9px 10px;
   }
-  .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-  .tier-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
-  .tier-badge.normal { background: var(--status-normal-bg); color: var(--status-normal); }
-  .tier-badge.advisory { background: var(--status-advisory-bg); color: var(--status-advisory); }
-  .tier-badge.urgent { background: var(--status-urgent-bg); color: var(--status-urgent); }
-  .tier-badge.emergency { background: var(--status-emergency-bg); color: var(--status-emergency); }
-  .delayed-tag { font-size: 10px; font-weight: 700; background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; }
-  .bp-display { font-size: 30px; font-weight: 700; color: var(--brand-navy); line-height: 1.1; }
-  .bp-display .sep { color: var(--text-muted); margin: 0 2px; font-weight: 400; }
-  .bp-display .unit { font-size: 12px; color: var(--text-muted); font-weight: 500; margin-left: 3px; }
-  .pulse-line { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
-  .advice-block { margin-top: 10px; padding: 8px 10px; background: var(--bg-subtle); border-left: 3px solid var(--brand-cyan); border-radius: 4px; }
-  .advice-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--brand-cyan); }
-  .advice-block p { margin: 2px 0 0; font-size: 12px; color: var(--text-primary); line-height: 1.4; }
+  .bp-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .badge { font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 3px; }
+  .badge.normal { background: var(--status-normal-bg); color: var(--status-normal); }
+  .badge.advisory { background: var(--status-advisory-bg); color: var(--status-advisory); }
+  .badge.urgent { background: var(--status-urgent-bg); color: var(--status-urgent); }
+  .badge.emergency { background: var(--status-emergency-bg); color: var(--status-emergency); }
+  .delay-badge { font-size: 9px; font-weight: 700; background: #fef3c7; color: #92400e; padding: 1px 5px; border-radius: 3px; }
+  .bp-num { font-size: 24px; font-weight: 700; color: var(--brand-navy); line-height: 1.1; }
+  .bp-num span { color: var(--text-muted); font-weight: 400; }
+  .bp-num small { font-size: 10px; color: var(--text-muted); font-weight: 500; margin-left: 3px; }
+  .advice { margin: 6px 0 0; font-size: 11px; color: var(--text-secondary); line-height: 1.35; }
 
-  .section-lbl { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 6px; }
-  .facility-card strong { font-size: 12px; color: var(--brand-navy); }
-  .f-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+  .spark-lbl { font-size: 10px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+  .spark-svg { width: 100%; height: 42px; display: block; }
 
-  .gesture-bar { padding: 10px 0 8px; display: flex; justify-content: center; background: #f8fafc; }
-  .gesture-bar span { width: 96px; height: 4px; border-radius: 2px; background: #cbd5e1; }
+  .gesture { padding: 7px 0 6px; display: flex; justify-content: center; background: #f8fafc; }
+  .gesture span { width: 76px; height: 3px; border-radius: 2px; background: #cbd5e1; }
 
-  /* Feature Phone Hardware */
-  .sms-column { display: flex; flex-direction: column; gap: 16px; }
-  .sms-intro h2 { margin: 0; font-size: 18px; color: var(--brand-navy); }
-  .sms-intro p { margin: 6px 0 0; font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
-
+  /* Compact Feature Phone Frame */
   .feature-phone {
-    width: 280px;
+    width: 246px;
     background: #1e293b;
-    border-radius: 24px;
-    padding: 16px 14px 18px;
-    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.16), inset 0 0 0 2px #334155;
+    border-radius: 22px;
+    padding: 14px 12px 16px;
+    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.16), inset 0 0 0 1.5px #334155;
   }
-  .fp-speaker { width: 42px; height: 4px; background: #0f172a; border-radius: 2px; margin: 0 auto 12px; }
+  .fp-speaker { width: 36px; height: 3px; background: #0f172a; border-radius: 2px; margin: 0 auto 10px; }
   .fp-screen {
     background: #0f172a;
     border: 2px solid #334155;
-    border-radius: 8px;
-    padding: 10px;
-    min-height: 170px;
+    border-radius: 6px;
+    padding: 8px;
+    min-height: 175px;
     color: #e2e8f0;
   }
-  .fp-bar { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; color: #94a3b8; border-bottom: 1px solid #1e293b; padding-bottom: 6px; margin-bottom: 8px; }
-  .sms-bubble { background: #1e293b; border-left: 2px solid var(--brand-cyan-bright); padding: 7px 8px; border-radius: 4px; margin-bottom: 8px; font-size: 11px; line-height: 1.4; }
-  .sms-meta { font-family: var(--font-mono); font-size: 9px; color: #94a3b8; margin-bottom: 2px; }
+  .fp-bar { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; color: #94a3b8; border-bottom: 1px solid #1e293b; padding-bottom: 5px; margin-bottom: 7px; }
+  .sms-msg { background: #1e293b; border-left: 2px solid var(--brand-cyan-bright); padding: 6px 7px; border-radius: 3px; margin-bottom: 6px; font-size: 10px; line-height: 1.35; }
+  .sms-from { font-family: var(--font-mono); font-size: 9px; color: #94a3b8; margin-bottom: 2px; }
 
-  .fp-keypad { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
-  .fp-dpad { width: 42px; height: 26px; border: 2px solid #475569; border-radius: 8px; background: #0f172a; }
-  .fp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  .fp-keypad { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .fp-dpad { width: 38px; height: 22px; border: 1.5px solid #475569; border-radius: 6px; background: #0f172a; }
+  .fp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; width: 100%; }
   .fp-keys span {
     text-align: center;
     background: #0f172a;
     border: 1px solid #334155;
     color: #94a3b8;
     font-family: var(--font-mono);
-    font-size: 11px;
-    padding: 5px 0;
-    border-radius: 6px;
+    font-size: 10px;
+    padding: 4px 0;
+    border-radius: 4px;
   }
-
-  .note-box { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 12px 14px; border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); }
 </style>

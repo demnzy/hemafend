@@ -342,7 +342,7 @@
   }
   .canvas-wrap {
     width: 100%;
-    height: 420px;
+    height: 330px;
     cursor: grab;
     position: relative;
     touch-action: none;

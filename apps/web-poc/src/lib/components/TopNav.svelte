@@ -1,8 +1,8 @@
 <script>
   let {
-    activeTab = $bindable('demo'),
     selectedPatientId = $bindable('PT-001'),
     patients = [],
+    muted = $bindable(false),
     onPatientChange,
   } = $props();
 </script>
@@ -11,20 +11,17 @@
   <div class="nav-inner">
     <div class="brand-area">
       <img src="/lockup.png" alt="HemaFend" class="brand-lockup" />
+      <span class="tagline">End-to-end hypertension monitor &amp; offline alert simulator</span>
     </div>
 
-    <nav class="segmented" aria-label="Views">
-      <button class:active={activeTab === 'demo'} onclick={() => (activeTab = 'demo')}>
-        Interactive 3D Cuff
-      </button>
-      <button class:active={activeTab === 'patient'} onclick={() => (activeTab = 'patient')}>
-        Patient Alerts &amp; App
-      </button>
-    </nav>
-
     <div class="controls">
+      <label class="mute-btn">
+        <input type="checkbox" bind:checked={muted} />
+        <span>{muted ? 'Sound Off' : 'Sound On'}</span>
+      </label>
+
       <label class="ctrl-group">
-        <span>Demo Patient</span>
+        <span>Patient</span>
         <select bind:value={selectedPatientId} onchange={onPatientChange}>
           {#each patients as p}
             <option value={p.id}>{p.name}</option>
@@ -39,58 +36,60 @@
   .topnav {
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border-hairline);
-    position: sticky;
-    top: 0;
-    z-index: 20;
+    height: 52px;
+    display: flex;
+    align-items: center;
   }
   .nav-inner {
-    max-width: 1200px;
+    width: 100%;
+    max-width: 1400px;
     margin: 0 auto;
-    padding: 0 24px;
-    min-height: 62px;
+    padding: 0 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    flex-wrap: wrap;
+  }
+  .brand-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
   .brand-lockup {
-    height: 30px;
+    height: 26px;
     width: auto;
     display: block;
   }
-  .segmented {
-    display: inline-flex;
-    background: var(--bg-muted);
-    padding: 3px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border-hairline);
-    gap: 2px;
+  .tagline {
+    font-size: 12px;
+    color: var(--text-muted);
+    border-left: 1px solid var(--border-hairline);
+    padding-left: 12px;
   }
-  .segmented button {
-    background: transparent;
-    border: none;
-    padding: 7px 16px;
-    font-size: 13px;
-    font-weight: 500;
+  @media (max-width: 720px) {
+    .tagline { display: none; }
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mute-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
     color: var(--text-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    padding: 4px 10px;
     border-radius: var(--radius-sm);
     cursor: pointer;
-    transition: background 0.12s, color 0.12s;
-  }
-  .segmented button:hover {
-    color: var(--text-primary);
-  }
-  .segmented button.active {
-    background: var(--bg-surface);
-    color: var(--brand-navy);
-    font-weight: 600;
-    box-shadow: var(--shadow-xs);
   }
   .ctrl-group {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     font-size: 12px;
     color: var(--text-muted);
   }
@@ -98,9 +97,9 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
-    padding: 6px 10px;
+    padding: 4px 8px;
     border-radius: var(--radius-sm);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
   }
 </style>

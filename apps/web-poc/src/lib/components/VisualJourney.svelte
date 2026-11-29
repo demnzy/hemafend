@@ -1,11 +1,17 @@
 <script>
   import Cuff3D from './Cuff3D.svelte';
+  import PatientMobile from './PatientMobile.svelte';
   import { playBeepPattern } from '../beepAudio.js';
 
   let {
     selectedPatient = null,
+    patientDetail = null,
+    latestReading = null,
+    latestAlert = null,
+    telecomLogs = [],
     onRunScenario,
-    muted = $bindable(false),
+    onPatientPrompt,
+    muted = false,
   } = $props();
 
   let activeScenarioId = $state('routine');
@@ -23,7 +29,7 @@
 
   let activeRoute = $state('BLE_PHONE');
   let stepReached = $state(0);
-  let patientOutcome = $state('Everything looks fine. The reading is saved in your history.');
+  let patientOutcome = $state('Everything looks fine. Saved to your history.');
   let doctorOutcome = $state('No urgent action needed.');
   let hospitalOutcome = $state('Nothing sent.');
   let showCustom = $state(false);
@@ -36,7 +42,6 @@
     {
       id: 'routine',
       title: 'Routine Check',
-      subtitle: 'Normal BP at home',
       badge: 'Normal',
       color: '#059669',
       sys: 118,
@@ -47,12 +52,11 @@
       wifi: true,
       gsm: true,
       beep: 'NORMAL',
-      caption: '1 short beep · Green LED · Safe',
+      caption: '1 short beep, green light',
     },
     {
       id: 'rising',
       title: 'Gradual Rise',
-      subtitle: 'Trending higher over days',
       badge: 'Trend Alert',
       color: '#d97706',
       sys: 146,
@@ -63,12 +67,11 @@
       wifi: true,
       gsm: true,
       beep: 'URGENT',
-      caption: '3 medium beeps · Amber LED · Doctor alerted',
+      caption: '3 medium beeps, amber light',
     },
     {
       id: 'crisis_sms',
       title: 'Rural Crisis (No Internet)',
-      subtitle: 'High BP + chest pain, phone offline',
       badge: 'SMS Rescue',
       color: '#dc2626',
       sys: 190,
@@ -79,12 +82,11 @@
       wifi: false,
       gsm: true,
       beep: 'EMERGENCY',
-      caption: 'SOS beep and vibration, red light, sent by SMS',
+      caption: 'SOS beep + vibration, sent by SMS',
     },
     {
       id: 'blackout',
       title: 'Total Blackout',
-      subtitle: 'No phone, Wi-Fi, or cell signal',
       badge: 'Local Alarm',
       color: '#dc2626',
       sys: 175,
@@ -95,7 +97,7 @@
       wifi: false,
       gsm: false,
       beep: 'NOT_SENT',
-      caption: '5 urgent beeps · Visit clinic · Saved in cuff',
+      caption: '5 urgent beeps, visit clinic',
     },
   ];
 
@@ -103,7 +105,7 @@
     { id: 'BLE_PHONE', code: '01', label: 'Bluetooth (Phone)' },
     { id: 'WIFI_DIRECT', code: '02', label: 'Open Wi-Fi' },
     { id: 'GSM_SMS', code: '03', label: 'GSM SMS Rescue' },
-    { id: 'LOCAL_ALARM', code: '04', label: 'Offline Local Alarm' },
+    { id: 'LOCAL_ALARM', code: '04', label: 'Offline Alarm' },
   ];
 
   async function playScenario(sc) {
@@ -112,18 +114,18 @@
     measuring = true;
     beeping = false;
     stepReached = 1;
-    statusText = 'Inflating cuff bladder...';
+    statusText = 'Inflating cuff...';
     beepCaption = '';
     ledColor = '#0099cc';
 
     const peak = sc.sys + 15;
-    for (let p = 20; p <= peak; p += 18) {
+    for (let p = 20; p <= peak; p += 20) {
       livePressure = p;
-      await new Promise((r) => setTimeout(r, 70));
+      await new Promise((r) => setTimeout(r, 60));
     }
-    for (let p = peak; p >= sc.dia; p -= 22) {
+    for (let p = peak; p >= sc.dia; p -= 24) {
       livePressure = p;
-      await new Promise((r) => setTimeout(r, 65));
+      await new Promise((r) => setTimeout(r, 55));
     }
 
     measuring = false;
@@ -134,16 +136,16 @@
     const outcome = await onRunScenario(sc);
     displayTier = outcome.tier;
     ledColor = sc.color;
-    statusText = `${outcome.tier} · ${sc.sys}/${sc.dia} mmHg`;
+    statusText = `${outcome.tier} · ${sc.sys}/${sc.dia}`;
     beepCaption = sc.caption;
 
     beeping = true;
     playBeepPattern(sc.beep, muted);
-    setTimeout(() => { beeping = false; }, 1600);
+    setTimeout(() => { beeping = false; }, 1500);
 
     activeRoute = outcome.route;
     stepReached = 2;
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 320));
     stepReached = 3;
 
     patientOutcome = outcome.patientMsg;
@@ -152,41 +154,65 @@
   }
 </script>
 
-<div class="journey">
-  <div class="hero-bar">
-    <div>
-      <h2>How HemaFend works</h2>
-      <p>Pick a situation below to see the cuff take a reading, warn the patient, and get help without needing constant internet.</p>
+<div class="sim-shell">
+  <!-- Compact Scenario Toolbar -->
+  <div class="scenario-bar">
+    <div class="sc-group">
+      {#each SCENARIOS as sc, idx}
+        <button
+          class="sc-pill"
+          class:selected={activeScenarioId === sc.id}
+          style="--accent: {sc.color}"
+          onclick={() => playScenario(sc)}
+          disabled={measuring}
+        >
+          <span class="mono num">0{idx + 1}</span>
+          <span class="name">{sc.title}</span>
+          <span class="tag" style="color: {sc.color}">{sc.badge}</span>
+        </button>
+      {/each}
     </div>
-    <label class="mute-btn">
-      <input type="checkbox" bind:checked={muted} />
-      <span>{muted ? 'Audio Muted' : 'Audio On'}</span>
-    </label>
-  </div>
 
-  <!-- 4-Scenario Selector -->
-  <div class="scenario-strip" role="group" aria-label="Clinical scenarios">
-    {#each SCENARIOS as sc, idx}
-      <button
-        class="sc-tab"
-        class:selected={activeScenarioId === sc.id}
-        style="--accent: {sc.color}"
-        onclick={() => playScenario(sc)}
-        disabled={measuring}
-      >
-        <div class="sc-top">
-          <span class="sc-num mono">0{idx + 1}</span>
-          <span class="sc-badge" style="color: {sc.color}">{sc.badge}</span>
-        </div>
-        <div class="sc-title">{sc.title}</div>
-        <div class="sc-sub">{sc.subtitle}</div>
+    <div class="custom-trigger">
+      <button class="btn-custom" onclick={() => (showCustom = !showCustom)}>
+        {showCustom ? 'Close Custom' : 'Custom BP'}
       </button>
-    {/each}
+      {#if showCustom}
+        <div class="custom-popover">
+          <label>SYS <input type="number" bind:value={customSys} /></label>
+          <label>DIA <input type="number" bind:value={customDia} /></label>
+          <label>HR <input type="number" bind:value={customHr} /></label>
+          <button
+            class="btn-go"
+            onclick={() => {
+              showCustom = false;
+              playScenario({
+                id: 'custom',
+                title: 'Custom',
+                color: customSys >= 180 || customDia >= 120 ? '#dc2626' : customSys >= 160 ? '#ea580c' : '#059669',
+                sys: Number(customSys),
+                dia: Number(customDia),
+                hr: Number(customHr),
+                symptoms: [],
+                ble: true,
+                wifi: true,
+                gsm: true,
+                beep: customSys >= 180 ? 'EMERGENCY' : customSys >= 160 ? 'URGENT' : 'NORMAL',
+                caption: 'Custom reading',
+              });
+            }}
+          >
+            Run
+          </button>
+        </div>
+      {/if}
+    </div>
   </div>
 
-  <!-- 60 / 40 Visual Stage -->
-  <div class="stage-grid">
-    <div class="left-col">
+  <!-- 3-Column End-to-End Synchronized Stage -->
+  <div class="three-col">
+    <!-- COLUMN 1: 3D CUFF + PHYSICAL BUTTONS -->
+    <div class="col-cuff">
       <Cuff3D
         {measuring}
         {livePressure}
@@ -200,34 +226,32 @@
         {beeping}
       />
 
-      <!-- Clear 2-Button Hardware Guide -->
-      <div class="hw-guide">
-        <button class="hw-btn measure" onclick={() => playScenario(SCENARIOS[0])} disabled={measuring}>
+      <div class="hw-actions">
+        <button class="hw-btn" onclick={() => playScenario(SCENARIOS[0])} disabled={measuring}>
           <span class="dot-c"></span>
           <div>
-            <strong>Cyan Button: Measure</strong>
-            <small>Starts an on-demand blood pressure check</small>
+            <strong>Measure</strong>
+            <small>Start check now</small>
           </div>
         </button>
-        <button class="hw-btn sos" onclick={() => playScenario(SCENARIOS[2])} disabled={measuring}>
+        <button class="hw-btn" onclick={() => playScenario(SCENARIOS[2])} disabled={measuring}>
           <span class="dot-r"></span>
           <div>
-            <strong>Red Button: SOS / I Need Help</strong>
-            <small>Sends an immediate distress alert without waiting</small>
+            <strong>SOS / Need Help</strong>
+            <small>Instant distress alert</small>
           </div>
         </button>
       </div>
     </div>
 
-    <!-- Care Flow Timeline -->
-    <div class="flow-panel">
-      <div class="flow-section">
-        <div class="sec-head">
-          <h3>1. How the Alert Leaves the Cuff</h3>
-          <span class="patient-chip">{selectedPatient?.name || 'Amara Okafor'} · {selectedPatient?.region || 'Minna'}</span>
+    <!-- COLUMN 2: SIGNAL PATH & CARE RESPONSE -->
+    <div class="col-flow">
+      <div class="flow-block">
+        <div class="blk-head">
+          <span>1. How it leaves the cuff</span>
+          <small>{selectedPatient?.region || 'Minna'}</small>
         </div>
-
-        <div class="route-pills">
+        <div class="route-grid">
           {#each ROUTES as r}
             <div
               class="r-pill"
@@ -241,212 +265,206 @@
         </div>
       </div>
 
-      <div class="flow-section">
-        <h3>2. Who Gets Notified</h3>
+      <div class="flow-block grow">
+        <div class="blk-head">
+          <span>2. Who gets notified</span>
+        </div>
         <div class="timeline" class:lit={stepReached >= 3}>
           <div class="tl-item">
             <span class="tl-dot"></span>
-            <div class="tl-content">
+            <div>
               <div class="tl-who">Patient</div>
               <p>{patientOutcome}</p>
             </div>
           </div>
           <div class="tl-item">
             <span class="tl-dot"></span>
-            <div class="tl-content">
-              <div class="tl-who">Specialist · {selectedPatient?.specialist_name || 'Dr. Kofi Mensah'}</div>
+            <div>
+              <div class="tl-who">Doctor ({selectedPatient?.specialist_name || 'Dr. Kofi Mensah'})</div>
               <p>{doctorOutcome}</p>
             </div>
           </div>
           <div class="tl-item last">
             <span class="tl-dot"></span>
-            <div class="tl-content">
-              <div class="tl-who">Hospital · {selectedPatient?.hospital_name || 'General Hospital Minna'}</div>
+            <div>
+              <div class="tl-who">Hospital ({selectedPatient?.hospital_name || 'General Hospital Minna'})</div>
               <p>{hospitalOutcome}</p>
             </div>
           </div>
         </div>
       </div>
+    </div>
 
-      <div class="flow-footer">
-        <button class="link-toggle" onclick={() => (showCustom = !showCustom)}>
-          {showCustom ? 'Hide custom reading' : 'Test a custom BP reading'}
-        </button>
-        {#if showCustom}
-          <div class="custom-bar">
-            <label>SYS <input type="number" bind:value={customSys} /></label>
-            <label>DIA <input type="number" bind:value={customDia} /></label>
-            <label>HR <input type="number" bind:value={customHr} /></label>
-            <button
-              class="btn-run"
-              onclick={() =>
-                playScenario({
-                  id: 'custom',
-                  title: 'Custom',
-                  color: customSys >= 180 || customDia >= 120 ? '#dc2626' : customSys >= 160 ? '#ea580c' : '#059669',
-                  sys: Number(customSys),
-                  dia: Number(customDia),
-                  hr: Number(customHr),
-                  symptoms: [],
-                  ble: true,
-                  wifi: true,
-                  gsm: true,
-                  beep: customSys >= 180 ? 'EMERGENCY' : customSys >= 160 ? 'URGENT' : 'NORMAL',
-                  caption: 'Custom reading measured',
-                })}
-            >
-              Measure
-            </button>
-          </div>
-        {/if}
-      </div>
+    <!-- COLUMN 3: LIVE PATIENT PHONE (SIDE BY SIDE) -->
+    <div class="col-phone">
+      <PatientMobile
+        {patientDetail}
+        {latestReading}
+        {latestAlert}
+        {telecomLogs}
+        {onPatientPrompt}
+      />
     </div>
   </div>
 </div>
 
 <style>
-  .journey { display: flex; flex-direction: column; gap: 20px; }
-
-  .hero-bar {
+  .sim-shell {
     display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Compact Scenario Toolbar */
+  .scenario-bar {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
+    gap: 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 6px 10px;
+    position: relative;
     flex-wrap: wrap;
   }
-  .hero-bar h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--brand-navy); letter-spacing: -0.015em; }
-  .hero-bar p { margin: 4px 0 0; font-size: 14px; color: var(--text-secondary); }
-  .mute-btn {
+  .sc-group {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .sc-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    padding: 6px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .sc-pill:hover { background: var(--bg-muted); }
+  .sc-pill.selected {
+    background: #ffffff;
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .sc-pill .num { font-size: 10px; color: var(--text-muted); }
+  .sc-pill .name { font-weight: 600; color: var(--brand-navy); }
+  .sc-pill .tag { font-size: 11px; font-weight: 600; }
+
+  .custom-trigger { position: relative; }
+  .btn-custom {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
     font-size: 12px;
     font-weight: 500;
-    color: var(--text-secondary);
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
     cursor: pointer;
   }
-
-  .scenario-strip {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+  .custom-popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
     background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 8px;
+    align-items: end;
+    z-index: 30;
   }
-  @media (max-width: 900px) { .scenario-strip { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 520px) { .scenario-strip { grid-template-columns: 1fr; } }
-  .sc-tab {
-    text-align: left;
-    background: transparent;
-    border: none;
-    border-right: 1px solid var(--border-hairline);
-    border-top: 3px solid transparent;
-    padding: 14px 16px;
-    cursor: pointer;
-    transition: background 0.12s, border-color 0.15s;
-  }
-  .sc-tab:last-child { border-right: none; }
-  .sc-tab:hover { background: var(--bg-subtle); }
-  .sc-tab.selected { background: var(--bg-subtle); border-top-color: var(--accent); }
-  .sc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .sc-num { font-size: 11px; color: var(--text-muted); }
-  .sc-badge { font-size: 11px; font-weight: 600; }
-  .sc-title { font-size: 14px; font-weight: 600; color: var(--brand-navy); }
-  .sc-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .custom-popover label { display: flex; flex-direction: column; font-size: 10px; color: var(--text-muted); gap: 2px; }
+  .custom-popover input { width: 58px; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 4px; font-size: 12px; }
+  .btn-go { background: var(--brand-navy); color: #fff; border: none; padding: 5px 12px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; }
 
-  .stage-grid {
+  /* 3-Column End-to-End Stage */
+  .three-col {
     display: grid;
-    grid-template-columns: 1.15fr 0.85fr;
-    gap: 20px;
+    grid-template-columns: 1.05fr 0.9fr 300px;
+    gap: 16px;
     align-items: start;
   }
-  @media (max-width: 960px) { .stage-grid { grid-template-columns: 1fr; } }
-
-  .left-col { display: flex; flex-direction: column; gap: 12px; }
-
-  .hw-guide {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+  @media (max-width: 1060px) {
+    .three-col { grid-template-columns: 1fr 1fr; }
+    .col-phone { grid-column: span 2; }
   }
-  @media (max-width: 540px) { .hw-guide { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) {
+    .three-col { grid-template-columns: 1fr; }
+    .col-phone { grid-column: span 1; }
+  }
+
+  .col-cuff { display: flex; flex-direction: column; gap: 10px; }
+  .hw-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .hw-btn {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     text-align: left;
     background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
-    padding: 10px 12px;
+    padding: 8px 10px;
     cursor: pointer;
-    transition: border-color 0.12s, background 0.12s;
   }
   .hw-btn:hover { background: var(--bg-subtle); border-color: var(--border-strong); }
   .hw-btn strong { display: block; font-size: 12px; color: var(--brand-navy); }
   .hw-btn small { display: block; font-size: 11px; color: var(--text-muted); }
-  .dot-c { width: 12px; height: 12px; border-radius: 3px; background: #00b8e6; flex-shrink: 0; }
-  .dot-r { width: 12px; height: 12px; border-radius: 3px; background: #dc2626; flex-shrink: 0; }
+  .dot-c { width: 10px; height: 10px; border-radius: 2px; background: #00b8e6; flex-shrink: 0; }
+  .dot-r { width: 10px; height: 10px; border-radius: 2px; background: #dc2626; flex-shrink: 0; }
 
-  .flow-panel {
+  /* Middle Flow Column */
+  .col-flow {
     background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-lg);
-    padding: 20px 22px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
   }
-  .flow-section { padding-bottom: 18px; border-bottom: 1px solid var(--border-hairline); }
-  .flow-section:nth-child(2) { border-bottom: none; padding-bottom: 0; }
-  .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; gap: 8px; }
-  .flow-section h3 { margin: 0 0 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-  .sec-head h3 { margin: 0; }
-  .patient-chip { font-size: 12px; color: var(--text-secondary); }
+  .flow-block { padding-bottom: 14px; border-bottom: 1px solid var(--border-hairline); }
+  .flow-block.grow { border-bottom: none; padding-bottom: 0; }
+  .blk-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .blk-head span { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .blk-head small { font-size: 11px; color: var(--text-secondary); }
 
-  .route-pills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .route-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .r-pill {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 7px 8px;
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-sm);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text-muted);
     background: var(--bg-subtle);
-    transition: all 0.2s;
   }
   .r-code { font-size: 10px; opacity: 0.7; }
   .r-pill.active { color: var(--brand-navy); font-weight: 600; background: var(--brand-cyan-tint); border-color: var(--brand-cyan); }
   .r-pill.danger { color: var(--status-emergency); background: var(--status-emergency-bg); border-color: var(--status-emergency); }
 
-  .timeline { display: flex; flex-direction: column; opacity: 0.65; transition: opacity 0.25s; }
+  .timeline { display: flex; flex-direction: column; opacity: 0.7; transition: opacity 0.2s; }
   .timeline.lit { opacity: 1; }
-  .tl-item { display: flex; gap: 12px; position: relative; padding-bottom: 16px; }
+  .tl-item { display: flex; gap: 10px; position: relative; padding-bottom: 12px; }
   .tl-item:not(.last)::before {
     content: '';
     position: absolute;
     left: 4px;
-    top: 12px;
+    top: 11px;
     bottom: 0;
     width: 1px;
     background: var(--border-strong);
   }
-  .tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand-navy); margin-top: 4px; flex-shrink: 0; }
-  .tl-who { font-size: 12px; font-weight: 600; color: var(--brand-navy); }
-  .tl-content p { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
-
-  .flow-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-hairline); }
-  .link-toggle { background: none; border: none; padding: 0; color: var(--brand-cyan); font-size: 12px; font-weight: 600; cursor: pointer; }
-  .custom-bar { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; margin-top: 10px; align-items: end; }
-  .custom-bar label { display: flex; flex-direction: column; font-size: 11px; color: var(--text-secondary); gap: 2px; }
-  .custom-bar input { padding: 5px 7px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); width: 100%; }
-  .btn-run { background: var(--brand-navy); color: #fff; border: none; padding: 7px 14px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand-navy); margin-top: 3px; flex-shrink: 0; }
+  .tl-who { font-size: 11px; font-weight: 600; color: var(--brand-navy); }
+  .tl-item p { margin: 2px 0 0; font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
 </style>
