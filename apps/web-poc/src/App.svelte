@@ -1,18 +1,14 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import TopNav from './lib/components/TopNav.svelte';
   import VisualJourney from './lib/components/VisualJourney.svelte';
   import PatientMobile from './lib/components/PatientMobile.svelte';
-  import ClinicianConsole from './lib/components/ClinicianConsole.svelte';
 
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-  const WS_URL =
-    import.meta.env.VITE_WS_URL ||
-    API_URL.replace(/^http/, 'ws') + '/ws/dashboard';
 
-  let activeTab = $state('demo'); // demo | patient | clinician
-  let activeRole = $state('CLINICIAN');
+  let activeTab = $state('demo'); // demo | patient
   let selectedPatientId = $state('PT-001');
+  let muted = $state(false);
 
   let patients = $state([
     {
@@ -21,28 +17,40 @@
       region: 'Minna — Chanchaga',
       device_id: 'HF-0001',
       phone: '+234-803-555-0142',
+      preferred_language: 'en',
       specialist_name: 'Dr. Kofi Mensah',
       hospital_name: 'General Hospital Minna',
       thresholds: { low_sys: 90, advisory_sys: 135, advisory_dia: 85, urgent_sys: 160, urgent_dia: 100, emergency_sys: 180, emergency_dia: 120 },
     },
   ]);
-  let patientDetail = $state(null);
-  let alerts = $state([]);
-  let facilities = $state([]);
-  let telecomLogs = $state([]);
-  let auditLogs = $state([]);
-  let sysStatus = $state({ api: 'LOCAL_DEMO', sms_gateway: 'HEALTHY', pytorch_model: 'ACTIVE_HYBRID', rule_version: 'RPT-RULES-v1.0' });
-  let wsConnected = $state(false);
-  let muted = $state(false);
-  let ws;
 
-  let editUrgentSys = $state(160);
-  let editUrgentDia = $state(100);
-  let editReason = $state('Routine clinical review');
-  let resolveOutcome = $state('advised');
+  let patientDetail = $state({
+    patient: patients[0],
+    readings: [
+      {
+        systolic: 136,
+        diastolic: 86,
+        heart_rate: 76,
+        tier: 'ADVISORY',
+        is_delayed: false,
+        advice: 'Your blood pressure is mildly elevated. Sit quietly for 10 minutes with feet flat and take a repeat reading.',
+        recorded_at: new Date(Date.now() - 3600000).toISOString(),
+      },
+    ],
+  });
+
+  let alerts = $state([]);
+  let facilities = $state([
+    {
+      name: 'General Hospital Minna',
+      address: 'Hospital Road, Minna, Niger State',
+      hours: '24/7 Emergency',
+      phone: '+234-800-555-0911',
+    },
+  ]);
+  let telecomLogs = $state([]);
 
   let selectedPatient = $derived(patients.find((p) => p.id === selectedPatientId) || patients[0]);
-  let openAlerts = $derived(alerts.filter((a) => a.state !== 'RESOLVED'));
   let latestReading = $derived(patientDetail?.readings?.[0] || null);
   let latestAlertForPatient = $derived(
     alerts.find((a) => a.patient_id === selectedPatientId && a.state !== 'RESOLVED') || null
@@ -50,14 +58,12 @@
 
   async function refreshAll() {
     try {
-      const [pRes, dRes, aRes, fRes, tRes, auRes, sRes] = await Promise.all([
+      const [pRes, dRes, aRes, fRes, tRes] = await Promise.all([
         fetch(`${API_URL}/api/v1/patients`),
         fetch(`${API_URL}/api/v1/patients/${selectedPatientId}`),
         fetch(`${API_URL}/api/v1/alerts`),
         fetch(`${API_URL}/api/v1/facilities`),
         fetch(`${API_URL}/api/v1/telecom/logs`),
-        fetch(`${API_URL}/api/v1/audit-logs`),
-        fetch(`${API_URL}/api/v1/system/status`),
       ]);
       if (!pRes.ok) return;
       patients = await pRes.json();
@@ -65,19 +71,17 @@
       alerts = await aRes.json();
       facilities = await fRes.json();
       telecomLogs = await tRes.json();
-      auditLogs = await auRes.json();
-      sysStatus = await sRes.json();
-
-      if (patientDetail?.patient?.thresholds) {
-        editUrgentSys = patientDetail.patient.thresholds.urgent_sys;
-        editUrgentDia = patientDetail.patient.thresholds.urgent_dia;
-      }
     } catch {
-      // Graceful standalone mode on Vercel if backend is not yet connected
+      // Standalone mode when backend is not running
     }
   }
 
   async function runScenario(sc) {
+    let route = 'LOCAL_ALARM';
+    if (sc.ble) route = 'BLE_PHONE';
+    else if (sc.wifi) route = 'WIFI_DIRECT';
+    else if (sc.gsm) route = 'GSM_SMS';
+
     const readingObj = {
       event_id: crypto.randomUUID(),
       systolic: sc.sys,
@@ -89,13 +93,6 @@
       recorded_at: new Date().toISOString(),
     };
 
-    // Determine expected route & messages
-    let route = 'LOCAL_ALARM';
-    if (sc.ble) route = 'BLE_PHONE';
-    else if (sc.wifi) route = 'WIFI_DIRECT';
-    else if (sc.gsm) route = 'GSM_SMS';
-
-    // Try live backend first
     try {
       if (route === 'BLE_PHONE' || route === 'WIFI_DIRECT') {
         const res = await fetch(`${API_URL}/api/v1/readings/sync`, {
@@ -138,7 +135,7 @@
         }
       }
     } catch {
-      // Fallback to in-browser simulation response when running standalone
+      // Standalone local state update so Patient View & notifications stay in sync
     }
 
     const fallbackTier =
@@ -150,7 +147,23 @@
         ? 'LOW_BP'
         : 'NORMAL';
 
-    return buildOutcome(fallbackTier, route, null);
+    const outcome = buildOutcome(fallbackTier, route, null);
+    patientDetail = {
+      ...patientDetail,
+      readings: [
+        {
+          systolic: sc.sys,
+          diastolic: sc.dia,
+          heart_rate: sc.hr,
+          tier: fallbackTier,
+          is_delayed: route === 'LOCAL_ALARM',
+          advice: outcome.patientMsg,
+          recorded_at: new Date().toISOString(),
+        },
+        ...(patientDetail?.readings || []),
+      ],
+    };
+    return outcome;
   }
 
   function buildOutcome(tier, route, advice) {
@@ -158,7 +171,7 @@
       return {
         tier,
         route,
-        patientMsg: 'Cuff sounds 5 urgent beeps: alert could not be sent. Go to nearest clinic and reading is saved in cuff memory.',
+        patientMsg: 'Cuff sounds 5 urgent beeps: alert could not be sent. Go to nearest clinic; reading is saved in cuff memory.',
         doctorMsg: 'Will receive delayed reading automatically once cuff reaches signal.',
         hospitalMsg: 'Standby.',
       };
@@ -168,7 +181,7 @@
         tier,
         route,
         patientMsg: advice || 'Emergency level detected. Rest immediately—your doctor and nearby hospital have been alerted.',
-        doctorMsg: 'Receives urgent SMS + live dashboard alert with BP, symptoms, and patient phone.',
+        doctorMsg: 'Receives urgent SMS + alert with BP, symptoms, and patient phone.',
         hospitalMsg: 'Receives automated voice call alerting triage desk to prepare for incoming patient.',
       };
     }
@@ -177,7 +190,7 @@
         tier,
         route,
         patientMsg: advice || 'Reading is high or trending upward. Rest quietly and confirm in the app if you feel OK.',
-        doctorMsg: 'Alert added to clinician triage queue with trend history for follow-up.',
+        doctorMsg: 'Alert queued with trend history for clinician follow-up.',
         hospitalMsg: 'Notified only if doctor does not respond within 1 minute.',
       };
     }
@@ -190,103 +203,26 @@
     };
   }
 
-  async function ackAlert(id) {
-    await fetch(`${API_URL}/api/v1/alerts/${id}/ack`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acknowledged_by: 'Dr. Kofi Mensah', role: activeRole }),
-    });
-    await refreshAll();
-  }
-
-  async function timeoutAlert(id) {
-    await fetch(`${API_URL}/api/v1/alerts/${id}/escalate-timeout`, { method: 'POST' });
-    await refreshAll();
-  }
-
-  async function resolveAlert(id) {
-    await fetch(`${API_URL}/api/v1/alerts/${id}/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        resolved_by: 'Dr. Kofi Mensah',
-        role: activeRole,
-        outcome_code: resolveOutcome,
-        note: 'Reviewed via Clinician Console',
-      }),
-    });
-    await refreshAll();
-  }
-
   async function sendPatientPrompt(alertId, response) {
-    await fetch(`${API_URL}/api/v1/alerts/${alertId}/patient-response`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response }),
-    });
-    await refreshAll();
-  }
-
-  async function saveThresholds() {
-    if (!selectedPatient) return;
-    const th = selectedPatient.thresholds;
-    await fetch(`${API_URL}/api/v1/patients/${selectedPatientId}/thresholds`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        updated_by: 'Dr. Kofi Mensah',
-        role: activeRole,
-        low_sys_threshold: th.low_sys,
-        advisory_sys_threshold: th.advisory_sys,
-        advisory_dia_threshold: th.advisory_dia,
-        urgent_sys_threshold: Number(editUrgentSys),
-        urgent_dia_threshold: Number(editUrgentDia),
-        emergency_sys_threshold: th.emergency_sys,
-        emergency_dia_threshold: th.emergency_dia,
-        reason: editReason,
-      }),
-    });
-    await refreshAll();
-  }
-
-  async function toggleOutage() {
-    const next = sysStatus.sms_gateway !== 'OUTAGE';
-    await fetch(`${API_URL}/api/v1/system/telecom-outage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ outage: next }),
-    });
-    await refreshAll();
-  }
-
-  function connectWs() {
     try {
-      ws = new WebSocket(WS_URL);
-      ws.onopen = () => { wsConnected = true; };
-      ws.onclose = () => { wsConnected = false; };
-      ws.onmessage = () => { refreshAll(); };
+      await fetch(`${API_URL}/api/v1/alerts/${alertId}/patient-response`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ response }),
+      });
+      await refreshAll();
     } catch {
-      wsConnected = false;
+      // Ignore in standalone mode
     }
   }
 
-  onMount(() => {
-    refreshAll();
-    connectWs();
-  });
-
-  onDestroy(() => {
-    if (ws) ws.close();
-  });
+  onMount(refreshAll);
 </script>
 
 <TopNav
   bind:activeTab
-  bind:activeRole
   bind:selectedPatientId
   {patients}
-  openAlertCount={openAlerts.length}
-  {wsConnected}
   onPatientChange={refreshAll}
 />
 
@@ -297,7 +233,7 @@
       onRunScenario={runScenario}
       bind:muted
     />
-  {:else if activeTab === 'patient'}
+  {:else}
     <PatientMobile
       {patientDetail}
       {latestReading}
@@ -306,32 +242,12 @@
       {telecomLogs}
       onPatientPrompt={sendPatientPrompt}
     />
-  {:else if activeTab === 'clinician'}
-    <ClinicianConsole
-      {activeRole}
-      {selectedPatientId}
-      {patientDetail}
-      {alerts}
-      {facilities}
-      {telecomLogs}
-      {auditLogs}
-      {sysStatus}
-      bind:editUrgentSys
-      bind:editUrgentDia
-      bind:editReason
-      bind:resolveOutcome
-      onAck={ackAlert}
-      onTimeout={timeoutAlert}
-      onResolve={resolveAlert}
-      onSaveThresholds={saveThresholds}
-      onToggleOutage={toggleOutage}
-    />
   {/if}
 </main>
 
 <style>
   .workspace {
-    max-width: 1280px;
+    max-width: 1200px;
     margin: 0 auto;
     padding: 24px;
   }
