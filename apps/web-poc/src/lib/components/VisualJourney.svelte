@@ -238,6 +238,8 @@
         {statusText}
         {beepCaption}
         {beeping}
+        onMeasure={() => playScenario(SCENARIOS[0])}
+        onSos={() => playScenario(SCENARIOS[2])}
       />
 
       <div class="hw-actions">
