@@ -16,12 +16,12 @@
   } = $props();
 
   let container;
-  let renderer, scene, camera, cuffGroup, cuffMesh, podGroup, ledMat, screenTexture, screenCtx, screenCanvas;
+  let renderer, scene, camera, armRoot, cuffMesh, podGroup, ledMat, screenTexture, screenCtx, screenCanvas;
   let animId;
   let isDragging = false;
   let prevX = 0;
-  let targetRotY = -0.35;
-  let currentRotY = -0.35;
+  let targetRotY = -0.55;
+  let currentRotY = -0.55;
 
   function createFabricTexture() {
     const c = document.createElement('canvas');
@@ -30,7 +30,6 @@
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#0c284a';
     ctx.fillRect(0, 0, 128, 128);
-    // Subtle woven nylon crosshatch
     ctx.fillStyle = 'rgba(255,255,255,0.04)';
     for (let i = 0; i < 128; i += 4) {
       ctx.fillRect(i, 0, 2, 128);
@@ -122,8 +121,9 @@
     const h = container.clientHeight || 330;
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
-    camera.position.set(0, 0.75, 5.4);
+    camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 100);
+    camera.position.set(0.2, 1.15, 6.4);
+    camera.lookAt(0, -0.1, 0);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(w, h);
@@ -134,12 +134,11 @@
     renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    // Warm/Cool Studio 3-Point Lighting
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.75);
-    scene.add(hemi);
+    // 3-Point Studio Lighting
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.8));
 
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
-    keyLight.position.set(3.2, 5.2, 4.2);
+    keyLight.position.set(3.5, 5.5, 4.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 1024;
     keyLight.shadow.mapSize.height = 1024;
@@ -150,128 +149,178 @@
     fillLight.position.set(-4, 2, 3);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.4);
     rimLight.position.set(-2.5, 3, -4);
     scene.add(rimLight);
 
-    // Ground plane receiving soft contact shadows
+    // Ground plane receiving contact shadows
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(16, 16),
+      new THREE.PlaneGeometry(18, 18),
       new THREE.ShadowMaterial({ opacity: 0.14 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -1.95;
+    floor.position.y = -1.38;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    cuffGroup = new THREE.Group();
-    cuffGroup.rotation.x = 0.16;
-    scene.add(cuffGroup);
+    armRoot = new THREE.Group();
+    scene.add(armRoot);
 
-    // 1. Anatomical Human Upper Arm + Forearm Contour (LatheGeometry with natural warm skin tone)
-    const armProfile = [
-      new THREE.Vector2(0.0, -1.9),
-      new THREE.Vector2(0.52, -1.85), // forearm wrist side
-      new THREE.Vector2(0.60, -1.3),  // forearm mid
-      new THREE.Vector2(0.64, -0.85), // elbow taper
-      new THREE.Vector2(0.75, -0.3),  // lower bicep
-      new THREE.Vector2(0.81, 0.25),  // bicep peak
-      new THREE.Vector2(0.79, 0.95),  // upper bicep
-      new THREE.Vector2(0.84, 1.55),  // deltoid/shoulder
-      new THREE.Vector2(0.78, 1.85),
-      new THREE.Vector2(0.0, 1.9),
-    ];
-    const armGeo = new THREE.LatheGeometry(armProfile, 48);
     const skinMat = new THREE.MeshPhysicalMaterial({
-      color: 0x8d5837, // Natural warm skin tone
+      color: 0x8d5837,
       roughness: 0.56,
       metalness: 0.02,
       clearcoat: 0.08,
       clearcoatRoughness: 0.65,
     });
-    const armMesh = new THREE.Mesh(armGeo, skinMat);
-    armMesh.castShadow = true;
-    armMesh.receiveShadow = true;
-    cuffGroup.add(armMesh);
 
-    // 2. Woven Nylon Oscillometric Cuff Bladder
+    // ========================================================
+    // 1. REALISTIC BENT HUMAN ARM (Shoulder -> Upper Arm -> Elbow -> Forearm -> Hand)
+    // ========================================================
+    const upperArmGroup = new THREE.Group();
+    upperArmGroup.position.set(-0.6, 0.3, 0);
+    upperArmGroup.rotation.z = 0.18; // Slight natural lean
+    armRoot.add(upperArmGroup);
+
+    // Rounded Shoulder / Deltoid Cap
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 24), skinMat);
+    shoulder.position.y = 1.25;
+    shoulder.scale.set(1.05, 1.1, 0.98);
+    shoulder.castShadow = true;
+    upperArmGroup.add(shoulder);
+
+    // Upper Arm (bicep taper)
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.48, 2.2, 40), skinMat);
+    upperArm.position.y = 0.15;
+    upperArm.castShadow = true;
+    upperArm.receiveShadow = true;
+    upperArmGroup.add(upperArm);
+
+    // Elbow Joint (smooth sphere at bottom of upper arm)
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.49, 32, 24), skinMat);
+    elbow.position.y = -0.95;
+    elbow.castShadow = true;
+    upperArmGroup.add(elbow);
+
+    // Forearm extending forward-right (resting on table)
+    const forearmGroup = new THREE.Group();
+    forearmGroup.position.set(0, -0.95, 0);
+    forearmGroup.rotation.z = -1.38; // Bent ~80 deg at elbow
+    upperArmGroup.add(forearmGroup);
+
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.31, 2.1, 36), skinMat);
+    forearm.position.y = -1.05;
+    forearm.castShadow = true;
+    forearm.receiveShadow = true;
+    forearmGroup.add(forearm);
+
+    // Wrist & Hand (Palm + 4 Fingers + Thumb)
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.31, 24, 20), skinMat);
+    wrist.position.y = -2.1;
+    wrist.castShadow = true;
+    forearmGroup.add(wrist);
+
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.24), skinMat);
+    palm.position.set(0, -2.42, 0);
+    palm.castShadow = true;
+    forearmGroup.add(palm);
+
+    // Fingers
+    [-0.18, -0.06, 0.06, 0.18].forEach((fx, i) => {
+      const len = i === 1 || i === 2 ? 0.44 : 0.36;
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, len, 8, 12), skinMat);
+      finger.position.set(fx, -2.85 - len * 0.25, 0.03);
+      finger.rotation.x = 0.22; // Relaxed curl
+      finger.castShadow = true;
+      forearmGroup.add(finger);
+    });
+
+    // Thumb
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.3, 8, 12), skinMat);
+    thumb.position.set(0.3, -2.46, 0.08);
+    thumb.rotation.z = 0.55;
+    thumb.rotation.x = 0.2;
+    thumb.castShadow = true;
+    forearmGroup.add(thumb);
+
+    // ========================================================
+    // 2. WOVEN NYLON CUFF WRAPPED ON UPPER ARM
+    // ========================================================
     const fabricTex = createFabricTexture();
-    const cuffGeo = new THREE.CylinderGeometry(0.92, 0.86, 1.72, 56);
+    const cuffGeo = new THREE.CylinderGeometry(0.66, 0.61, 1.28, 48);
     const cuffMat = new THREE.MeshStandardMaterial({
       map: fabricTex,
       roughness: 0.72,
       metalness: 0.05,
     });
     cuffMesh = new THREE.Mesh(cuffGeo, cuffMat);
-    cuffMesh.position.y = 0.08;
+    cuffMesh.position.y = 0.2;
     cuffMesh.castShadow = true;
     cuffMesh.receiveShadow = true;
-    cuffGroup.add(cuffMesh);
+    upperArmGroup.add(cuffMesh);
 
-    // Velcro wrap strap & brushed steel D-ring
-    const strapMat = new THREE.MeshStandardMaterial({ color: 0x071a30, roughness: 0.85 });
-    const strapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.62, 0.44), strapMat);
-    strapMesh.position.set(-0.88, 0, 0.14);
-    strapMesh.castShadow = true;
+    // Velcro strap + brushed steel D-ring
+    const strapMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 1.2, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0x071a30, roughness: 0.85 })
+    );
+    strapMesh.position.set(-0.63, 0, 0.1);
     cuffMesh.add(strapMesh);
 
     const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
-    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.026, 14, 28), steelMat);
-    dRing.position.set(-0.91, 0.52, 0.16);
+    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 12, 24), steelMat);
+    dRing.position.set(-0.66, 0.36, 0.12);
     dRing.rotation.y = Math.PI / 2;
     cuffMesh.add(dRing);
 
-    // Stitched cyan trim borders
+    // Cyan stitched borders
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x00a8cc, roughness: 0.4, metalness: 0.2 });
-    const topTrim = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.018, 16, 56), trimMat);
+    const topTrim = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.015, 14, 48), trimMat);
     topTrim.rotation.x = Math.PI / 2;
-    topTrim.position.y = 0.85;
+    topTrim.position.y = 0.63;
     cuffMesh.add(topTrim);
 
-    const botTrim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.018, 16, 56), trimMat);
+    const botTrim = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.015, 14, 48), trimMat);
     botTrim.rotation.x = Math.PI / 2;
-    botTrim.position.y = -0.85;
+    botTrim.position.y = -0.63;
     cuffMesh.add(botTrim);
 
-    // 3. Pneumatic Silicone Air Hose + Metal Ferrule
+    // Pneumatic Silicone Air Hose
     const hoseCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.46, -0.5, 0.8),
-      new THREE.Vector3(0.68, -0.74, 0.96),
-      new THREE.Vector3(0.44, -0.62, 1.07),
-      new THREE.Vector3(0.28, -0.4, 1.02),
+      new THREE.Vector3(0.32, -0.35, 0.56),
+      new THREE.Vector3(0.48, -0.52, 0.68),
+      new THREE.Vector3(0.32, -0.44, 0.78),
+      new THREE.Vector3(0.2, -0.26, 0.74),
     ]);
     const hoseMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(hoseCurve, 28, 0.036, 14, false),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.1 })
+      new THREE.TubeGeometry(hoseCurve, 24, 0.028, 12, false),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 })
     );
     hoseMesh.castShadow = true;
-    cuffGroup.add(hoseMesh);
+    upperArmGroup.add(hoseMesh);
 
-    // 4. Beveled Control Pod Enclosure (Glass OLED + LED + Labeled Buttons + SIM/USB-C)
+    // ========================================================
+    // 3. CONTROL POD (Glass OLED + LED + Labeled Buttons)
+    // ========================================================
     podGroup = new THREE.Group();
-    podGroup.position.set(0, 0.08, 0.95);
-    cuffGroup.add(podGroup);
+    podGroup.position.set(0, 0.2, 0.69);
+    upperArmGroup.add(podGroup);
 
-    const podMat = new THREE.MeshPhysicalMaterial({
-      color: 0x151e2e,
-      roughness: 0.38,
-      metalness: 0.25,
-      clearcoat: 0.15,
-    });
-    const podBody = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.1, 0.24), podMat);
+    const podBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.82, 0.18),
+      new THREE.MeshPhysicalMaterial({ color: 0x151e2e, roughness: 0.38, metalness: 0.25, clearcoat: 0.15 })
+    );
     podBody.castShadow = true;
     podGroup.add(podBody);
 
-    // SIM slot & USB-C port on side
-    const simCover = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.12), steelMat);
-    simCover.position.set(0.62, 0.16, 0);
+    const simCover = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.09), steelMat);
+    simCover.position.set(0.46, 0.12, 0);
     podGroup.add(simCover);
 
-    const usbPort = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.07), steelMat);
-    usbPort.position.set(0.62, -0.22, 0);
+    const usbPort = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.11, 0.05), steelMat);
+    usbPort.position.set(0.46, -0.16, 0);
     podGroup.add(usbPort);
 
-    // Dynamic OLED Screen + Glossy Glass Cover
     screenCanvas = document.createElement('canvas');
     screenCanvas.width = 280;
     screenCanvas.height = 170;
@@ -280,51 +329,36 @@
     drawScreen();
 
     const screenMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.04, 0.63),
+      new THREE.PlaneGeometry(0.78, 0.47),
       new THREE.MeshBasicMaterial({ map: screenTexture })
     );
-    screenMesh.position.set(0, 0.15, 0.123);
+    screenMesh.position.set(0, 0.11, 0.094);
     podGroup.add(screenMesh);
 
     const glassCover = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.08, 0.67),
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.08,
-        roughness: 0.05,
-        clearcoat: 1.0,
-      })
+      new THREE.PlaneGeometry(0.81, 0.5),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.05, clearcoat: 1.0 })
     );
-    glassCover.position.set(0, 0.15, 0.126);
+    glassCover.position.set(0, 0.11, 0.097);
     podGroup.add(glassCover);
 
-    // RGB LED Indicator Strip
-    ledMat = new THREE.MeshStandardMaterial({
-      color: ledColor,
-      emissive: ledColor,
-      emissiveIntensity: 1.3,
-      roughness: 0.2,
-    });
-    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.042, 0.025), ledMat);
-    ledBar.position.set(0, -0.22, 0.122);
+    ledMat = new THREE.MeshStandardMaterial({ color: ledColor, emissive: ledColor, emissiveIntensity: 1.3, roughness: 0.2 });
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.032, 0.02), ledMat);
+    ledBar.position.set(0, -0.16, 0.092);
     podGroup.add(ledBar);
 
-    // Labeled Tactile Buttons: MEASURE & SOS
-    const measureTex = createButtonLabelTexture('MEASURE', '#00a8cc', '#ffffff');
     const measureBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.47, 0.17, 0.05),
-      new THREE.MeshStandardMaterial({ map: measureTex, roughness: 0.35 })
+      new THREE.BoxGeometry(0.35, 0.13, 0.04),
+      new THREE.MeshStandardMaterial({ map: createButtonLabelTexture('MEASURE', '#00a8cc'), roughness: 0.35 })
     );
-    measureBtn.position.set(-0.27, -0.39, 0.12);
+    measureBtn.position.set(-0.2, -0.29, 0.09);
     podGroup.add(measureBtn);
 
-    const sosTex = createButtonLabelTexture('SOS', '#dc2626', '#ffffff');
     const sosBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.47, 0.17, 0.05),
-      new THREE.MeshStandardMaterial({ map: sosTex, roughness: 0.35 })
+      new THREE.BoxGeometry(0.35, 0.13, 0.04),
+      new THREE.MeshStandardMaterial({ map: createButtonLabelTexture('SOS', '#dc2626'), roughness: 0.35 })
     );
-    sosBtn.position.set(0.27, -0.39, 0.12);
+    sosBtn.position.set(0.2, -0.29, 0.09);
     podGroup.add(sosBtn);
 
     const onResize = () => {
@@ -343,10 +377,10 @@
       t += 0.04;
 
       if (!isDragging) {
-        targetRotY += 0.0022;
+        targetRotY += 0.0018;
       }
       currentRotY += (targetRotY - currentRotY) * 0.1;
-      cuffGroup.rotation.y = currentRotY;
+      armRoot.rotation.y = currentRotY;
 
       if (measuring) {
         const pulse = 1.045 + Math.sin(t * 4.5) * 0.025;
@@ -357,7 +391,7 @@
       }
 
       if (beeping && (tier === 'EMERGENCY' || tier === 'URGENT')) {
-        podGroup.position.x = Math.sin(t * 28) * 0.014;
+        podGroup.position.x = Math.sin(t * 28) * 0.012;
       } else {
         podGroup.position.x = 0;
       }
@@ -422,7 +456,7 @@
       {#if beepCaption}
         <span class="beep-note">{beepCaption}</span>
       {:else}
-        <span>Drag to rotate · Physical buttons: <strong>Measure</strong> &amp; <strong>SOS</strong></span>
+        <span>Drag to rotate · Buttons: <strong>Measure</strong> &amp; <strong>SOS</strong></span>
       {/if}
     </div>
   </div>

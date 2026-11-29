@@ -44,6 +44,7 @@
       id: 'routine',
       title: 'Routine Check',
       badge: 'Normal',
+      explainer: 'Normal (<135/85 mmHg): 1 short green beep. Saved quietly over Bluetooth.',
       color: '#059669',
       sys: 118,
       dia: 76,
@@ -58,7 +59,8 @@
     {
       id: 'rising',
       title: 'Gradual Rise',
-      badge: 'Trend Alert',
+      badge: 'Urgent',
+      explainer: 'Urgent (Rising trend / >=160/100 mmHg): 3 amber beeps. Alerts the doctor early.',
       color: '#d97706',
       sys: 146,
       dia: 90,
@@ -73,7 +75,8 @@
     {
       id: 'crisis_sms',
       title: 'Rural Crisis (No Internet)',
-      badge: 'SMS Rescue',
+      badge: 'Emergency',
+      explainer: 'Emergency (>=180/120 or chest pain): No internet, so the cuff sends an SMS to doctor and hospital.',
       color: '#dc2626',
       sys: 190,
       dia: 122,
@@ -88,7 +91,8 @@
     {
       id: 'blackout',
       title: 'Total Blackout',
-      badge: 'Local Alarm',
+      badge: 'No Signal',
+      explainer: 'No Signal (No phone, Wi-Fi, or cell): Cuff sounds 5 urgent beeps to visit a clinic and saves the reading.',
       color: '#dc2626',
       sys: 175,
       dia: 108,
@@ -101,6 +105,8 @@
       caption: '5 urgent beeps, visit clinic',
     },
   ];
+
+  let activeScenario = $derived(SCENARIOS.find((s) => s.id === activeScenarioId) || SCENARIOS[0]);
 
   const ROUTES = [
     { id: 'BLE_PHONE', code: '01', label: 'Bluetooth (Phone)' },
@@ -156,57 +162,64 @@
 </script>
 
 <div class="sim-shell">
-  <!-- Compact Scenario Toolbar -->
-  <div class="scenario-bar">
-    <div class="sc-group">
-      {#each SCENARIOS as sc, idx}
-        <button
-          class="sc-pill"
-          class:selected={activeScenarioId === sc.id}
-          style="--accent: {sc.color}"
-          onclick={() => playScenario(sc)}
-          disabled={measuring}
-        >
-          <span class="mono num">0{idx + 1}</span>
-          <span class="name">{sc.title}</span>
-          <span class="tag" style="color: {sc.color}">{sc.badge}</span>
+  <!-- Compact Scenario Toolbar + Active Explainer -->
+  <div class="scenario-wrap">
+    <div class="scenario-bar">
+      <div class="sc-group">
+        <span class="sc-lead">Try a situation:</span>
+        {#each SCENARIOS as sc, idx}
+          <button
+            class="sc-pill"
+            class:selected={activeScenarioId === sc.id}
+            style="--accent: {sc.color}"
+            onclick={() => playScenario(sc)}
+            disabled={measuring}
+          >
+            <span class="mono num">0{idx + 1}</span>
+            <span class="name">{sc.title}</span>
+            <span class="tag" style="color: {sc.color}">{sc.badge}</span>
+          </button>
+        {/each}
+      </div>
+
+      <div class="custom-trigger">
+        <button class="btn-custom" onclick={() => (showCustom = !showCustom)}>
+          {showCustom ? 'Close Custom' : 'Custom BP'}
         </button>
-      {/each}
+        {#if showCustom}
+          <div class="custom-popover">
+            <label>SYS <input type="number" bind:value={customSys} /></label>
+            <label>DIA <input type="number" bind:value={customDia} /></label>
+            <label>HR <input type="number" bind:value={customHr} /></label>
+            <button
+              class="btn-go"
+              onclick={() => {
+                showCustom = false;
+                playScenario({
+                  id: 'custom',
+                  title: 'Custom',
+                  color: customSys >= 180 || customDia >= 120 ? '#dc2626' : customSys >= 160 ? '#ea580c' : '#059669',
+                  sys: Number(customSys),
+                  dia: Number(customDia),
+                  hr: Number(customHr),
+                  symptoms: [],
+                  ble: true,
+                  wifi: true,
+                  gsm: true,
+                  beep: customSys >= 180 ? 'EMERGENCY' : customSys >= 160 ? 'URGENT' : 'NORMAL',
+                  caption: 'Custom reading',
+                });
+              }}
+            >
+              Run
+            </button>
+          </div>
+        {/if}
+      </div>
     </div>
 
-    <div class="custom-trigger">
-      <button class="btn-custom" onclick={() => (showCustom = !showCustom)}>
-        {showCustom ? 'Close Custom' : 'Custom BP'}
-      </button>
-      {#if showCustom}
-        <div class="custom-popover">
-          <label>SYS <input type="number" bind:value={customSys} /></label>
-          <label>DIA <input type="number" bind:value={customDia} /></label>
-          <label>HR <input type="number" bind:value={customHr} /></label>
-          <button
-            class="btn-go"
-            onclick={() => {
-              showCustom = false;
-              playScenario({
-                id: 'custom',
-                title: 'Custom',
-                color: customSys >= 180 || customDia >= 120 ? '#dc2626' : customSys >= 160 ? '#ea580c' : '#059669',
-                sys: Number(customSys),
-                dia: Number(customDia),
-                hr: Number(customHr),
-                symptoms: [],
-                ble: true,
-                wifi: true,
-                gsm: true,
-                beep: customSys >= 180 ? 'EMERGENCY' : customSys >= 160 ? 'URGENT' : 'NORMAL',
-                caption: 'Custom reading',
-              });
-            }}
-          >
-            Run
-          </button>
-        </div>
-      {/if}
+    <div class="sc-explainer" style="border-left-color: {activeScenario.color}">
+      {activeScenario.explainer}
     </div>
   </div>
 
@@ -318,23 +331,42 @@
     gap: 14px;
   }
 
-  /* Compact Scenario Toolbar */
+  /* Compact Scenario Toolbar + Explainer */
+  .scenario-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    overflow: visible;
+  }
   .scenario-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-md);
     padding: 6px 10px;
     position: relative;
     flex-wrap: wrap;
   }
   .sc-group {
     display: flex;
+    align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .sc-lead {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+  .sc-explainer {
+    padding: 6px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-subtle);
+    border-top: 1px solid var(--border-hairline);
+    border-left: 3px solid var(--status-normal);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
   }
   .sc-pill {
     display: inline-flex;

@@ -47,23 +47,13 @@
 </script>
 
 <div class="device-col">
-  <div class="col-header">
-    <span class="col-title">Patient Phone</span>
-    <div class="mode-switch">
-      <button class:active={phoneMode === 'android'} onclick={() => (phoneMode = 'android')}>
-        Samsung Galaxy
-      </button>
-      <button class:active={phoneMode === 'basic'} onclick={() => (phoneMode = 'basic')}>
-        Basic Phone (Optional)
-      </button>
-    </div>
-  </div>
-  <div class="phone-subtitle">
-    {#if phoneMode === 'android'}
-      Receives app alerts when online, or plain SMS when data is off.
-    {:else}
-      No smartphone needed: alerts work on any basic button phone via SMS.
-    {/if}
+  <div class="mode-switch" role="tablist" aria-label="Phone type">
+    <button class:active={phoneMode === 'android'} onclick={() => (phoneMode = 'android')}>
+      Android
+    </button>
+    <button class:active={phoneMode === 'basic'} onclick={() => (phoneMode = 'basic')}>
+      Basic Phone
+    </button>
   </div>
 
   <!-- Fixed-height Stage prevents layout jumping when switching devices -->
@@ -228,41 +218,24 @@
     align-items: center;
     gap: 8px;
   }
-  .col-header {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .col-title {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-  .phone-subtitle {
-    width: 100%;
-    font-size: 11px;
-    color: var(--text-secondary);
-    line-height: 1.3;
-  }
   .mode-switch {
     display: inline-flex;
     background: var(--bg-muted);
-    padding: 2px;
-    border-radius: var(--radius-sm);
+    padding: 3px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border-hairline);
+    gap: 2px;
   }
   .mode-switch button {
     background: transparent;
     border: none;
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 5px 14px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
+    white-space: nowrap;
     transition: background 0.15s, color 0.15s;
   }
   .mode-switch button.active {
