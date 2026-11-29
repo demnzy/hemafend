@@ -1,8 +1,7 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { playBeepPattern } from './lib/beepAudio.js';
   import TopNav from './lib/components/TopNav.svelte';
-  import CuffSimulator from './lib/components/CuffSimulator.svelte';
+  import VisualJourney from './lib/components/VisualJourney.svelte';
   import PatientMobile from './lib/components/PatientMobile.svelte';
   import ClinicianConsole from './lib/components/ClinicianConsole.svelte';
 
@@ -11,46 +10,38 @@
     import.meta.env.VITE_WS_URL ||
     API_URL.replace(/^http/, 'ws') + '/ws/dashboard';
 
-  let activeTab = $state('cuff');
+  let activeTab = $state('demo'); // demo | patient | clinician
   let activeRole = $state('CLINICIAN');
   let selectedPatientId = $state('PT-001');
 
-  let patients = $state([]);
+  let patients = $state([
+    {
+      id: 'PT-001',
+      name: 'Amara Okafor',
+      region: 'Minna — Chanchaga',
+      device_id: 'HF-0001',
+      phone: '+234-803-555-0142',
+      specialist_name: 'Dr. Kofi Mensah',
+      hospital_name: 'General Hospital Minna',
+      thresholds: { low_sys: 90, advisory_sys: 135, advisory_dia: 85, urgent_sys: 160, urgent_dia: 100, emergency_sys: 180, emergency_dia: 120 },
+    },
+  ]);
   let patientDetail = $state(null);
   let alerts = $state([]);
   let facilities = $state([]);
   let telecomLogs = $state([]);
   let auditLogs = $state([]);
-  let sysStatus = $state({ api: 'CHECKING', sms_gateway: 'HEALTHY', pytorch_model: 'ACTIVE_HYBRID', rule_version: 'RPT-RULES-v1.0' });
+  let sysStatus = $state({ api: 'LOCAL_DEMO', sms_gateway: 'HEALTHY', pytorch_model: 'ACTIVE_HYBRID', rule_version: 'RPT-RULES-v1.0' });
   let wsConnected = $state(false);
-  let backendError = $state('');
-  let ws;
-
-  let cuffSys = $state(136);
-  let cuffDia = $state(86);
-  let cuffHr = $state(76);
-  let cuffSymptoms = $state([]);
-  let cuffQuality = $state('VALID');
-  let cuffBattery = $state(84);
-  let simulateDelayed = $state(false);
   let muted = $state(false);
-
-  let bleAvailable = $state(true);
-  let wifiAvailable = $state(true);
-  let gsmAvailable = $state(true);
-
-  let ledColor = $state('#059669');
-  let ledLabel = $state('STANDBY');
-  let lastBeep = $state('NONE');
-  let ladderTrace = $state([]);
-  let flashQueue = $state([]);
+  let ws;
 
   let editUrgentSys = $state(160);
   let editUrgentDia = $state(100);
   let editReason = $state('Routine clinical review');
   let resolveOutcome = $state('advised');
 
-  let selectedPatient = $derived(patients.find((p) => p.id === selectedPatientId) || null);
+  let selectedPatient = $derived(patients.find((p) => p.id === selectedPatientId) || patients[0]);
   let openAlerts = $derived(alerts.filter((a) => a.state !== 'RESOLVED'));
   let latestReading = $derived(patientDetail?.readings?.[0] || null);
   let latestAlertForPatient = $derived(
@@ -58,7 +49,6 @@
   );
 
   async function refreshAll() {
-    backendError = '';
     try {
       const [pRes, dRes, aRes, fRes, tRes, auRes, sRes] = await Promise.all([
         fetch(`${API_URL}/api/v1/patients`),
@@ -69,6 +59,7 @@
         fetch(`${API_URL}/api/v1/audit-logs`),
         fetch(`${API_URL}/api/v1/system/status`),
       ]);
+      if (!pRes.ok) return;
       patients = await pRes.json();
       patientDetail = await dRes.json();
       alerts = await aRes.json();
@@ -82,163 +73,121 @@
         editUrgentDia = patientDetail.patient.thresholds.urgent_dia;
       }
     } catch {
-      backendError = `Cannot reach backend at ${API_URL}. Start FastAPI or configure VITE_API_URL.`;
+      // Graceful standalone mode on Vercel if backend is not yet connected
     }
   }
 
-  function updateHardwareIndicators(tier, beep) {
-    lastBeep = beep;
-    if (beep === 'BAD_FIT' || tier === 'ADVISORY' || tier === 'LOW_BP') {
-      ledColor = '#d97706';
-      ledLabel = `${tier} (${beep})`;
-    } else if (tier === 'URGENT') {
-      ledColor = '#ea580c';
-      ledLabel = 'URGENT — 3 MEDIUM BEEPS';
-    } else if (tier === 'EMERGENCY') {
-      ledColor = '#dc2626';
-      ledLabel = 'EMERGENCY — SOS PATTERN';
-    } else {
-      ledColor = '#059669';
-      ledLabel = 'NORMAL — GREEN LED';
-    }
-  }
-
-  async function runCuffMeasurement() {
-    const recordedAt = simulateDelayed
-      ? new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
-      : new Date().toISOString();
-
+  async function runScenario(sc) {
     const readingObj = {
       event_id: crypto.randomUUID(),
-      systolic: Number(cuffSys),
-      diastolic: Number(cuffDia),
-      heart_rate: Number(cuffHr),
-      symptoms: [...cuffSymptoms],
-      quality_flag: cuffQuality,
-      battery_pct: Number(cuffBattery),
-      recorded_at: recordedAt,
+      systolic: sc.sys,
+      diastolic: sc.dia,
+      heart_rate: sc.hr,
+      symptoms: sc.symptoms,
+      quality_flag: 'VALID',
+      battery_pct: 84,
+      recorded_at: new Date().toISOString(),
     };
 
-    const trace = [];
-    trace.push(`1. Measured ${readingObj.systolic}/${readingObj.diastolic} mmHg (HR ${readingObj.heart_rate})`);
+    // Determine expected route & messages
+    let route = 'LOCAL_ALARM';
+    if (sc.ble) route = 'BLE_PHONE';
+    else if (sc.wifi) route = 'WIFI_DIRECT';
+    else if (sc.gsm) route = 'GSM_SMS';
 
-    if (bleAvailable) {
-      trace.push('2. BLE -> Patient Phone: CONNECTED. Relaying payload...');
-      try {
+    // Try live backend first
+    try {
+      if (route === 'BLE_PHONE' || route === 'WIFI_DIRECT') {
         const res = await fetch(`${API_URL}/api/v1/readings/sync`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ patient_id: selectedPatientId, readings: [{ ...readingObj, source: 'BLE_PHONE' }] }),
+          body: JSON.stringify({ patient_id: selectedPatientId, readings: [{ ...readingObj, source: route }] }),
         });
-        if (!res.ok) throw new Error('BLE sync failed');
-        const data = await res.json();
-        const r = data.results[0].reading;
-        updateHardwareIndicators(r.tier, r.beep_code);
-        playBeepPattern(r.beep_code, muted);
-        trace.push(`3. Server accepted (${r.tier}). ${r.rule_reason}`);
-        setTimeout(() => playBeepPattern('ACK', muted), 950);
-        ladderTrace = trace;
-        await refreshAll();
-        return;
-      } catch {
-        trace.push('   BLE relay failed. Walking down ladder...');
-      }
-    } else {
-      trace.push('2. BLE -> Patient Phone: UNAVAILABLE.');
-    }
-
-    if (wifiAvailable) {
-      trace.push('3. Direct Open Wi-Fi: CONNECTED. Uploading...');
-      try {
-        const res = await fetch(`${API_URL}/api/v1/readings/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ patient_id: selectedPatientId, readings: [{ ...readingObj, source: 'WIFI_DIRECT' }] }),
-        });
-        if (!res.ok) throw new Error('Wi-Fi upload failed');
-        const data = await res.json();
-        const r = data.results[0].reading;
-        updateHardwareIndicators(r.tier, r.beep_code);
-        playBeepPattern(r.beep_code, muted);
-        trace.push(`4. Wi-Fi upload accepted (${r.tier}).`);
-        ladderTrace = trace;
-        await refreshAll();
-        return;
-      } catch {
-        trace.push('   Wi-Fi upload failed. Walking down ladder...');
-      }
-    } else {
-      trace.push('3. Direct Open Wi-Fi: UNAVAILABLE.');
-    }
-
-    if (gsmAvailable && selectedPatient) {
-      trace.push('4. GSM Module (SMS-only): Encoding 28B Base64 + HMAC packet...');
-      try {
+        if (res.ok) {
+          const data = await res.json();
+          const r = data.results[0].reading;
+          await refreshAll();
+          return buildOutcome(r.tier, route, r.advice);
+        }
+      } else if (route === 'GSM_SMS') {
         const encRes = await fetch(`${API_URL}/api/v1/sms/encode-sim`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             device_id: selectedPatient.device_id,
-            systolic: readingObj.systolic,
-            diastolic: readingObj.diastolic,
-            heart_rate: readingObj.heart_rate,
-            symptoms_flag: readingObj.symptoms.length > 0,
-            battery_pct: readingObj.battery_pct,
+            systolic: sc.sys,
+            diastolic: sc.dia,
+            heart_rate: sc.hr,
+            symptoms_flag: sc.symptoms.length > 0,
+            battery_pct: 84,
           }),
         });
-        const enc = await encRes.json();
-        trace.push(`   Encoded (ctr=${enc.counter}): ${enc.payload_b64}`);
-
-        const smsRes = await fetch(`${API_URL}/api/v1/sms/inbound`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from_number: selectedPatient.phone, body: enc.payload_b64 }),
-        });
-        if (!smsRes.ok) throw new Error(`SMS gateway HTTP ${smsRes.status}`);
-        const smsData = await smsRes.json();
-        const r = smsData.result.reading;
-        updateHardwareIndicators(r.tier, r.beep_code);
-        playBeepPattern(r.beep_code, muted);
-        trace.push(`5. Listening Line verified HMAC & sent ${smsData.device_ack} to cuff.`);
-        setTimeout(() => playBeepPattern('ACK', muted), 1000);
-        ladderTrace = trace;
-        await refreshAll();
-        return;
-      } catch (e) {
-        trace.push(`   GSM SMS failed (${e.message}).`);
-      }
-    } else {
-      trace.push('4. GSM SMS: UNAVAILABLE.');
-    }
-
-    flashQueue = [...flashQueue, readingObj];
-    ledColor = '#dc2626';
-    ledLabel = 'ALERT NOT SENT — SEEK CLINIC';
-    lastBeep = 'NOT_SENT';
-    playBeepPattern('NOT_SENT', muted);
-    trace.push(`5. LOCAL ALARM: 5 short beeps! Stored in flash (${flashQueue.length} pending).`);
-    ladderTrace = trace;
-  }
-
-  async function flushFlashQueue() {
-    if (flashQueue.length === 0) return;
-    try {
-      const res = await fetch(`${API_URL}/api/v1/readings/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patient_id: selectedPatientId,
-          readings: flashQueue.map((r) => ({ ...r, source: 'BLE_PHONE' })),
-        }),
-      });
-      if (res.ok) {
-        flashQueue = [];
-        playBeepPattern('ACK', muted);
-        await refreshAll();
+        if (encRes.ok) {
+          const enc = await encRes.json();
+          const smsRes = await fetch(`${API_URL}/api/v1/sms/inbound`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ from_number: selectedPatient.phone, body: enc.payload_b64 }),
+          });
+          if (smsRes.ok) {
+            const smsData = await smsRes.json();
+            const r = smsData.result.reading;
+            await refreshAll();
+            return buildOutcome(r.tier, 'GSM_SMS', r.advice);
+          }
+        }
       }
     } catch {
-      backendError = 'Flush failed — backend unreachable.';
+      // Fallback to in-browser simulation response when running standalone
     }
+
+    const fallbackTier =
+      sc.sys >= 180 || sc.dia >= 120 || (sc.symptoms.length > 0 && sc.sys >= 135)
+        ? 'EMERGENCY'
+        : sc.sys >= 160 || sc.dia >= 100 || sc.id === 'rising'
+        ? 'URGENT'
+        : sc.sys < 90
+        ? 'LOW_BP'
+        : 'NORMAL';
+
+    return buildOutcome(fallbackTier, route, null);
+  }
+
+  function buildOutcome(tier, route, advice) {
+    if (route === 'LOCAL_ALARM') {
+      return {
+        tier,
+        route,
+        patientMsg: 'Cuff sounds 5 urgent beeps: alert could not be sent. Go to nearest clinic and reading is saved in cuff memory.',
+        doctorMsg: 'Will receive delayed reading automatically once cuff reaches signal.',
+        hospitalMsg: 'Standby.',
+      };
+    }
+    if (tier === 'EMERGENCY') {
+      return {
+        tier,
+        route,
+        patientMsg: advice || 'Emergency level detected. Rest immediately—your doctor and nearby hospital have been alerted.',
+        doctorMsg: 'Receives urgent SMS + live dashboard alert with BP, symptoms, and patient phone.',
+        hospitalMsg: 'Receives automated voice call alerting triage desk to prepare for incoming patient.',
+      };
+    }
+    if (tier === 'URGENT') {
+      return {
+        tier,
+        route,
+        patientMsg: advice || 'Reading is high or trending upward. Rest quietly and confirm in the app if you feel OK.',
+        doctorMsg: 'Alert added to clinician triage queue with trend history for follow-up.',
+        hospitalMsg: 'Notified only if doctor does not respond within 1 minute.',
+      };
+    }
+    return {
+      tier,
+      route,
+      patientMsg: advice || 'Your blood pressure is in target range. Reading saved to your history.',
+      doctorMsg: 'Updated quietly in patient chart; no interruption.',
+      hospitalMsg: 'Standby.',
+    };
   }
 
   async function ackAlert(id) {
@@ -281,7 +230,7 @@
   async function saveThresholds() {
     if (!selectedPatient) return;
     const th = selectedPatient.thresholds;
-    const res = await fetch(`${API_URL}/api/v1/patients/${selectedPatientId}/thresholds`, {
+    await fetch(`${API_URL}/api/v1/patients/${selectedPatientId}/thresholds`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -297,10 +246,6 @@
         reason: editReason,
       }),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      backendError = err.detail || 'Threshold update denied';
-    }
     await refreshAll();
   }
 
@@ -346,31 +291,11 @@
 />
 
 <main class="workspace">
-  {#if backendError}
-    <div class="error-strip">{backendError}</div>
-  {/if}
-
-  {#if activeTab === 'cuff'}
-    <CuffSimulator
+  {#if activeTab === 'demo'}
+    <VisualJourney
       {selectedPatient}
-      bind:cuffSys
-      bind:cuffDia
-      bind:cuffHr
-      bind:cuffSymptoms
-      bind:cuffQuality
-      bind:cuffBattery
-      bind:simulateDelayed
+      onRunScenario={runScenario}
       bind:muted
-      bind:bleAvailable
-      bind:wifiAvailable
-      bind:gsmAvailable
-      {ledColor}
-      {ledLabel}
-      {lastBeep}
-      {ladderTrace}
-      {flashQueue}
-      onMeasure={runCuffMeasurement}
-      onFlush={flushFlashQueue}
     />
   {:else if activeTab === 'patient'}
     <PatientMobile
@@ -406,17 +331,8 @@
 
 <style>
   .workspace {
-    max-width: 1360px;
+    max-width: 1280px;
     margin: 0 auto;
     padding: 24px;
-  }
-  .error-strip {
-    background: var(--status-emergency-bg);
-    border: 1px solid #fecaca;
-    color: #991b1b;
-    padding: 10px 14px;
-    border-radius: var(--radius-md);
-    font-size: 13px;
-    margin-bottom: 16px;
   }
 </style>

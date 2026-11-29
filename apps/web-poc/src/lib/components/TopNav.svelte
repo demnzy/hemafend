@@ -19,11 +19,11 @@
     </div>
 
     <nav class="segmented" aria-label="Workspace views">
-      <button class:active={activeTab === 'cuff'} onclick={() => (activeTab = 'cuff')}>
-        Cuff &amp; Ladder
+      <button class:active={activeTab === 'demo'} onclick={() => (activeTab = 'demo')}>
+        Interactive 3D Demo
       </button>
       <button class:active={activeTab === 'patient'} onclick={() => (activeTab = 'patient')}>
-        Patient Mobile
+        Patient View
       </button>
       <button class:active={activeTab === 'clinician'} onclick={() => (activeTab = 'clinician')}>
         Clinician Triage
