@@ -54,9 +54,16 @@
         Samsung Galaxy
       </button>
       <button class:active={phoneMode === 'basic'} onclick={() => (phoneMode = 'basic')}>
-        Basic SMS
+        Basic Phone (Optional)
       </button>
     </div>
+  </div>
+  <div class="phone-subtitle">
+    {#if phoneMode === 'android'}
+      Receives app alerts when online, or plain SMS when data is off.
+    {:else}
+      No smartphone needed: alerts work on any basic button phone via SMS.
+    {/if}
   </div>
 
   <!-- Fixed-height Stage prevents layout jumping when switching devices -->
@@ -79,15 +86,21 @@
               </span>
             </div>
 
-            <!-- One UI Heads-Up Notification -->
+            <!-- One UI Heads-Up Notification (App Push or SMS Fallback) -->
             <div class="push-notif {tierClass(latestReading?.tier || 'NORMAL')}">
               <div class="n-head">
                 <img src="/emblem.png" alt="" class="n-icon" />
-                <span>HemaFend</span>
+                <span>{activeRoute === 'GSM_SMS' ? 'Messages (SMS) · HemaFend' : 'HemaFend'}</span>
                 <span class="n-time">now</span>
               </div>
-              <div class="n-title">{notifTitle(latestReading)}</div>
-              {#if latestAlert}
+              <div class="n-title">
+                {#if activeRoute === 'LOCAL_ALARM'}
+                  Offline: Cuff sounding 5-beep local alarm
+                {:else}
+                  {notifTitle(latestReading)}
+                {/if}
+              </div>
+              {#if latestAlert && activeRoute !== 'LOCAL_ALARM'}
                 <div class="n-actions">
                   <button onclick={() => onPatientPrompt(latestAlert.id, 'IM_OK')}>I'm OK</button>
                   <button class="help" onclick={() => onPatientPrompt(latestAlert.id, 'NEED_HELP')}>I need help</button>
@@ -227,6 +240,12 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
+  }
+  .phone-subtitle {
+    width: 100%;
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.3;
   }
   .mode-switch {
     display: inline-flex;

@@ -145,8 +145,6 @@
     setTimeout(() => { beeping = false; }, 1500);
 
     activeRoute = outcome.route;
-    // Automatically switch phone view to Basic SMS when phone/internet is unavailable
-    phoneMode = outcome.route === 'GSM_SMS' || outcome.route === 'LOCAL_ALARM' ? 'basic' : 'android';
     stepReached = 2;
     await new Promise((r) => setTimeout(r, 320));
     stepReached = 3;

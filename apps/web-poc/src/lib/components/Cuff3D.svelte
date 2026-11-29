@@ -20,16 +20,50 @@
   let animId;
   let isDragging = false;
   let prevX = 0;
-  let targetRotY = -0.32;
-  let currentRotY = -0.32;
+  let targetRotY = -0.35;
+  let currentRotY = -0.35;
+
+  function createFabricTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0c284a';
+    ctx.fillRect(0, 0, 128, 128);
+    // Subtle woven nylon crosshatch
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    for (let i = 0; i < 128; i += 4) {
+      ctx.fillRect(i, 0, 2, 128);
+      ctx.fillRect(0, i, 128, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 4);
+    return tex;
+  }
+
+  function createButtonLabelTexture(text, bg, fg = '#ffffff') {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 48;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 128, 48);
+    ctx.fillStyle = fg;
+    ctx.font = '700 20px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 64, 25);
+    return new THREE.CanvasTexture(c);
+  }
 
   function drawScreen() {
     if (!screenCtx || !screenTexture) return;
     const ctx = screenCtx;
-    ctx.fillStyle = '#07101d';
+    ctx.fillStyle = '#060d18';
     ctx.fillRect(0, 0, 280, 170);
 
-    // Top status bar with signal + AA battery icons
     ctx.fillStyle = '#0f1b2e';
     ctx.fillRect(0, 0, 280, 28);
     ctx.fillStyle = ledColor;
@@ -45,7 +79,7 @@
     if (measuring) {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '600 14px Inter, sans-serif';
-      ctx.fillText('INFLATING BLADDER...', 16, 62);
+      ctx.fillText('INFLATING CUFF...', 16, 62);
       ctx.fillStyle = '#00e5ff';
       ctx.font = '700 56px monospace';
       ctx.fillText(`${livePressure}`, 16, 126);
@@ -85,109 +119,159 @@
 
   onMount(() => {
     const w = container.clientWidth || 480;
-    const h = container.clientHeight || 420;
+    const h = container.clientHeight || 330;
 
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
-    camera.position.set(0, 0.55, 5.5);
+    camera.position.set(0, 0.75, 5.4);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    // Three-point studio lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    keyLight.position.set(3.5, 5.5, 4.5);
+    // Warm/Cool Studio 3-Point Lighting
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.75);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+    keyLight.position.set(3.2, 5.2, 4.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.radius = 4;
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
-    fillLight.position.set(-4, 1, 3);
+
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.55);
+    fillLight.position.set(-4, 2, 3);
     scene.add(fillLight);
-    const rimLight = new THREE.DirectionalLight(0x00d8f6, 0.5);
-    rimLight.position.set(-3, 3, -4);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    rimLight.position.set(-2.5, 3, -4);
     scene.add(rimLight);
 
+    // Ground plane receiving soft contact shadows
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 16),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.95;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
     cuffGroup = new THREE.Group();
-    cuffGroup.rotation.x = 0.14;
+    cuffGroup.rotation.x = 0.16;
     scene.add(cuffGroup);
 
-    // 1. Anatomical Upper-Arm Silhouette (tapered shoulder -> elbow)
-    const armGeo = new THREE.CylinderGeometry(0.76, 0.62, 3.8, 48);
-    const armMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.7,
-      metalness: 0.04,
+    // 1. Anatomical Human Upper Arm + Forearm Contour (LatheGeometry with natural warm skin tone)
+    const armProfile = [
+      new THREE.Vector2(0.0, -1.9),
+      new THREE.Vector2(0.52, -1.85), // forearm wrist side
+      new THREE.Vector2(0.60, -1.3),  // forearm mid
+      new THREE.Vector2(0.64, -0.85), // elbow taper
+      new THREE.Vector2(0.75, -0.3),  // lower bicep
+      new THREE.Vector2(0.81, 0.25),  // bicep peak
+      new THREE.Vector2(0.79, 0.95),  // upper bicep
+      new THREE.Vector2(0.84, 1.55),  // deltoid/shoulder
+      new THREE.Vector2(0.78, 1.85),
+      new THREE.Vector2(0.0, 1.9),
+    ];
+    const armGeo = new THREE.LatheGeometry(armProfile, 48);
+    const skinMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8d5837, // Natural warm skin tone
+      roughness: 0.56,
+      metalness: 0.02,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.65,
     });
-    const armMesh = new THREE.Mesh(armGeo, armMat);
+    const armMesh = new THREE.Mesh(armGeo, skinMat);
+    armMesh.castShadow = true;
+    armMesh.receiveShadow = true;
     cuffGroup.add(armMesh);
 
-    // 2. Oscillometric Upper-Arm Cuff Bladder (deep navy fabric)
-    const cuffGeo = new THREE.CylinderGeometry(0.93, 0.87, 1.78, 56);
+    // 2. Woven Nylon Oscillometric Cuff Bladder
+    const fabricTex = createFabricTexture();
+    const cuffGeo = new THREE.CylinderGeometry(0.92, 0.86, 1.72, 56);
     const cuffMat = new THREE.MeshStandardMaterial({
-      color: 0x0a2a4d,
-      roughness: 0.6,
-      metalness: 0.12,
+      map: fabricTex,
+      roughness: 0.72,
+      metalness: 0.05,
     });
     cuffMesh = new THREE.Mesh(cuffGeo, cuffMat);
+    cuffMesh.position.y = 0.08;
+    cuffMesh.castShadow = true;
+    cuffMesh.receiveShadow = true;
     cuffGroup.add(cuffMesh);
 
-    // Velcro overlap flap & D-ring buckle on side
-    const flapGeo = new THREE.BoxGeometry(0.14, 1.66, 0.42);
-    const flapMat = new THREE.MeshStandardMaterial({ color: 0x071d36, roughness: 0.75 });
-    const flapMesh = new THREE.Mesh(flapGeo, flapMat);
-    flapMesh.position.set(-0.9, 0, 0.12);
-    cuffMesh.add(flapMesh);
+    // Velcro wrap strap & brushed steel D-ring
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x071a30, roughness: 0.85 });
+    const strapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.62, 0.44), strapMat);
+    strapMesh.position.set(-0.88, 0, 0.14);
+    strapMesh.castShadow = true;
+    cuffMesh.add(strapMesh);
 
-    const dRingMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 });
-    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.025, 12, 24), dRingMat);
-    dRing.position.set(-0.92, 0.55, 0.15);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+    const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.026, 14, 28), steelMat);
+    dRing.position.set(-0.91, 0.52, 0.16);
     dRing.rotation.y = Math.PI / 2;
     cuffMesh.add(dRing);
 
-    // Stitched cyan edge trims
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x00b8e6, roughness: 0.35, metalness: 0.3 });
-    const topTrim = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.02, 16, 56), trimMat);
+    // Stitched cyan trim borders
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x00a8cc, roughness: 0.4, metalness: 0.2 });
+    const topTrim = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.018, 16, 56), trimMat);
     topTrim.rotation.x = Math.PI / 2;
-    topTrim.position.y = 0.88;
+    topTrim.position.y = 0.85;
     cuffMesh.add(topTrim);
 
-    const botTrim = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.02, 16, 56), trimMat);
+    const botTrim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.018, 16, 56), trimMat);
     botTrim.rotation.x = Math.PI / 2;
-    botTrim.position.y = -0.88;
+    botTrim.position.y = -0.85;
     cuffMesh.add(botTrim);
 
-    // 3. Pneumatic Air Hose & Nozzle (connecting cuff bladder to control pod)
+    // 3. Pneumatic Silicone Air Hose + Metal Ferrule
     const hoseCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.45, -0.58, 0.82),
-      new THREE.Vector3(0.65, -0.78, 0.96),
-      new THREE.Vector3(0.42, -0.62, 1.05),
-      new THREE.Vector3(0.28, -0.42, 1.02),
+      new THREE.Vector3(0.46, -0.5, 0.8),
+      new THREE.Vector3(0.68, -0.74, 0.96),
+      new THREE.Vector3(0.44, -0.62, 1.07),
+      new THREE.Vector3(0.28, -0.4, 1.02),
     ]);
-    const hoseGeo = new THREE.TubeGeometry(hoseCurve, 24, 0.036, 12, false);
-    const hoseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.2 });
-    cuffGroup.add(new THREE.Mesh(hoseGeo, hoseMat));
+    const hoseMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(hoseCurve, 28, 0.036, 14, false),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.1 })
+    );
+    hoseMesh.castShadow = true;
+    cuffGroup.add(hoseMesh);
 
-    // 4. Control Unit Enclosure (OLED + RGB LED + MEASURE & SOS buttons + SIM/AA bay)
+    // 4. Beveled Control Pod Enclosure (Glass OLED + LED + Labeled Buttons + SIM/USB-C)
     podGroup = new THREE.Group();
-    podGroup.position.set(0, 0.02, 0.96);
+    podGroup.position.set(0, 0.08, 0.95);
     cuffGroup.add(podGroup);
 
-    const podMat = new THREE.MeshStandardMaterial({ color: 0x131c2b, roughness: 0.35, metalness: 0.4 });
-    const podBody = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.08, 0.24), podMat);
+    const podMat = new THREE.MeshPhysicalMaterial({
+      color: 0x151e2e,
+      roughness: 0.38,
+      metalness: 0.25,
+      clearcoat: 0.15,
+    });
+    const podBody = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.1, 0.24), podMat);
+    podBody.castShadow = true;
     podGroup.add(podBody);
 
-    // Protected SIM slot & USB-C detail on right edge
-    const slotMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 });
-    const simCover = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.12), slotMat);
-    simCover.position.set(0.61, 0.16, 0);
+    // SIM slot & USB-C port on side
+    const simCover = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.12), steelMat);
+    simCover.position.set(0.62, 0.16, 0);
     podGroup.add(simCover);
 
-    const usbPort = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.07), slotMat);
-    usbPort.position.set(0.61, -0.22, 0);
+    const usbPort = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.07), steelMat);
+    usbPort.position.set(0.62, -0.22, 0);
     podGroup.add(usbPort);
 
-    // Dynamic OLED Screen
+    // Dynamic OLED Screen + Glossy Glass Cover
     screenCanvas = document.createElement('canvas');
     screenCanvas.width = 280;
     screenCanvas.height = 170;
@@ -196,11 +280,24 @@
     drawScreen();
 
     const screenMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.02, 0.62),
+      new THREE.PlaneGeometry(1.04, 0.63),
       new THREE.MeshBasicMaterial({ map: screenTexture })
     );
-    screenMesh.position.set(0, 0.14, 0.125);
+    screenMesh.position.set(0, 0.15, 0.123);
     podGroup.add(screenMesh);
+
+    const glassCover = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.08, 0.67),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.08,
+        roughness: 0.05,
+        clearcoat: 1.0,
+      })
+    );
+    glassCover.position.set(0, 0.15, 0.126);
+    podGroup.add(glassCover);
 
     // RGB LED Indicator Strip
     ledMat = new THREE.MeshStandardMaterial({
@@ -209,29 +306,31 @@
       emissiveIntensity: 1.3,
       roughness: 0.2,
     });
-    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.045, 0.03), ledMat);
-    ledBar.position.set(0, -0.22, 0.12);
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.042, 0.025), ledMat);
+    ledBar.position.set(0, -0.22, 0.122);
     podGroup.add(ledBar);
 
-    // Two Tactile Physical Buttons: MEASURE (left, cyan) & SOS (right, crimson)
+    // Labeled Tactile Buttons: MEASURE & SOS
+    const measureTex = createButtonLabelTexture('MEASURE', '#00a8cc', '#ffffff');
     const measureBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.16, 0.05),
-      new THREE.MeshStandardMaterial({ color: 0x00b8e6, roughness: 0.3, metalness: 0.2 })
+      new THREE.BoxGeometry(0.47, 0.17, 0.05),
+      new THREE.MeshStandardMaterial({ map: measureTex, roughness: 0.35 })
     );
-    measureBtn.position.set(-0.27, -0.38, 0.12);
+    measureBtn.position.set(-0.27, -0.39, 0.12);
     podGroup.add(measureBtn);
 
+    const sosTex = createButtonLabelTexture('SOS', '#dc2626', '#ffffff');
     const sosBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.16, 0.05),
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.2 })
+      new THREE.BoxGeometry(0.47, 0.17, 0.05),
+      new THREE.MeshStandardMaterial({ map: sosTex, roughness: 0.35 })
     );
-    sosBtn.position.set(0.27, -0.38, 0.12);
+    sosBtn.position.set(0.27, -0.39, 0.12);
     podGroup.add(sosBtn);
 
     const onResize = () => {
       if (!container || !renderer) return;
       const nw = container.clientWidth || 480;
-      const nh = container.clientHeight || 420;
+      const nh = container.clientHeight || 330;
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -244,12 +343,11 @@
       t += 0.04;
 
       if (!isDragging) {
-        targetRotY += 0.002;
+        targetRotY += 0.0022;
       }
       currentRotY += (targetRotY - currentRotY) * 0.1;
       cuffGroup.rotation.y = currentRotY;
 
-      // Physical bladder inflation & arterial oscillation
       if (measuring) {
         const pulse = 1.045 + Math.sin(t * 4.5) * 0.025;
         cuffMesh.scale.set(pulse, 1, pulse);
@@ -258,9 +356,8 @@
         cuffMesh.scale.z += (1 - cuffMesh.scale.z) * 0.12;
       }
 
-      // Vibration motor micro-shake on Emergency / Beeping
       if (beeping && (tier === 'EMERGENCY' || tier === 'URGENT')) {
-        podGroup.position.x = Math.sin(t * 28) * 0.015;
+        podGroup.position.x = Math.sin(t * 28) * 0.014;
       } else {
         podGroup.position.x = 0;
       }
@@ -325,7 +422,7 @@
       {#if beepCaption}
         <span class="beep-note">{beepCaption}</span>
       {:else}
-        <span>Buttons: <strong>Measure</strong> (cyan) · <strong>SOS</strong> (red) · Drag to rotate</span>
+        <span>Drag to rotate · Physical buttons: <strong>Measure</strong> &amp; <strong>SOS</strong></span>
       {/if}
     </div>
   </div>
@@ -333,7 +430,7 @@
 
 <style>
   .cuff-stage {
-    background: radial-gradient(circle at 50% 42%, #ffffff 0%, #edf2f7 100%);
+    background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-lg);
     overflow: hidden;
@@ -359,8 +456,8 @@
   }
   .acoustic-rings span {
     position: absolute;
-    width: 120px;
-    height: 120px;
+    width: 110px;
+    height: 110px;
     border-radius: 50%;
     border: 2px solid var(--ring-color);
     opacity: 0;
@@ -371,31 +468,31 @@
 
   @keyframes ripple {
     0% { transform: scale(0.7); opacity: 0.75; }
-    100% { transform: scale(2.6); opacity: 0; }
+    100% { transform: scale(2.5); opacity: 0; }
   }
 
   .stage-caption {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    padding: 10px 14px;
     background: var(--bg-surface);
     border-top: 1px solid var(--border-hairline);
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
   }
   .status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    font-size: 12px;
+    gap: 6px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 4px 10px;
+    padding: 3px 9px;
     border-radius: var(--radius-sm);
     border: 1px solid;
     background: var(--bg-subtle);
   }
-  .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .hw-legend { font-size: 12px; color: var(--text-muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .hw-legend { font-size: 11px; color: var(--text-muted); }
   .beep-note { font-weight: 500; color: var(--text-primary); }
 </style>
